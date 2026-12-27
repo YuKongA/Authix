@@ -12,12 +12,14 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import top.yukonga.authix.storage.AtomicVaultFile
+import top.yukonga.authix.clipboard.AndroidClipboard
 import top.yukonga.authix.ui.AuthixState
 import top.yukonga.authix.vault.VaultStore
 
 class AppVisibility(application: Application) : AndroidViewModel(application) {
     private val store = VaultStore(AtomicVaultFile(application.noBackupFilesDir))
-    val state = AuthixState(viewModelScope, store, SystemClock::elapsedRealtime)
+    val clipboard = AndroidClipboard(application, viewModelScope)
+    val state = AuthixState(viewModelScope, store, SystemClock::elapsedRealtime, AndroidPreferences(application), clipboard)
     private val screenOff = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action == Intent.ACTION_SCREEN_OFF) state.lock()
@@ -31,6 +33,7 @@ class AppVisibility(application: Application) : AndroidViewModel(application) {
 
     override fun onCleared() {
         getApplication<Application>().unregisterReceiver(screenOff)
+        state.dispose()
         // The scope is already cancelled; enter the store's non-cancellable lock immediately.
         viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) { store.lock() }
     }

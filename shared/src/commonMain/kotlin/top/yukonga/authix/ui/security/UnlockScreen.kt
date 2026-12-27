@@ -68,7 +68,7 @@ internal fun UnlockScreen(state: AuthixState, device: DeviceUnlock) {
 @Composable
 internal fun SecurityScreen(state: AuthixState, device: DeviceUnlock) {
     if (state.page == Page.SETTINGS) {
-        Form("设置", null) {
+        Form("设置", state::back) {
             SmallTitle("安全")
             Card {
                 SwitchPreference(state.quick, { if (it) state.go(Page.ENABLE) else state.disable(device) }, "快捷解锁",
@@ -79,7 +79,13 @@ internal fun SecurityScreen(state: AuthixState, device: DeviceUnlock) {
             SmallTitle("离开应用后自动锁定")
             Card {
                 for ((millis, label) in listOf(0L to "立即", 30_000L to "30 秒", 60_000L to "1 分钟")) {
-                    RadioButtonPreference(label, state.timeout == millis, { state.timeout = millis })
+                    RadioButtonPreference(label, state.timeout == millis, { state.setLockDelay(millis) })
+                }
+            }
+            SmallTitle("外观")
+            Card {
+                Appearance.entries.forEach { mode ->
+                    RadioButtonPreference(mode.label, state.appearance == mode, { state.theme(mode) })
                 }
             }
             ErrorText(state.error)

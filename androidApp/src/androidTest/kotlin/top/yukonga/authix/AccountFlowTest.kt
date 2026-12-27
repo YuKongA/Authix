@@ -1,0 +1,66 @@
+package top.yukonga.authix
+
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.*
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import top.yukonga.authix.security.AndroidPreferences
+import top.yukonga.authix.security.DeviceUnlock
+import top.yukonga.authix.storage.AtomicVaultFile
+import top.yukonga.authix.ui.AuthixApp
+import top.yukonga.authix.ui.AuthixState
+import top.yukonga.authix.vault.VaultStore
+import java.nio.file.Files
+
+class AccountFlowTest {
+    @get:Rule val compose = createComposeRule()
+
+    @Test fun createEditCopyAndLock() {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val dir = Files.createTempDirectory(ctx.noBackupFilesDir.toPath(), "account-ui").toFile()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        var copied = ""
+        val device = object : DeviceUnlock {
+            override suspend fun removeKey(): Unit = error("Unexpected device use")
+            override suspend fun wrap(key: ByteArray, aad: ByteArray): ByteArray = error("Unexpected device use")
+            override suspend fun unwrap(wrapped: ByteArray, aad: ByteArray): ByteArray = error("Unexpected device use")
+        }
+        val state = AuthixState(scope, VaultStore(AtomicVaultFile(dir)), { 0L }, AndroidPreferences(ctx)) { copied = it }
+        fun awaitText(label: String) = compose.waitUntil(12_000) { compose.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
+        fun enter(label: String, text: String) = compose.onNode(hasContentDescription(label) and hasSetTextAction()).performTextInput(text)
+        try {
+            compose.setContent { AuthixApp(state, device) }
+            compose.runOnIdle { state.start(); state.resume() }
+            awaitText("创建保险库")
+            enter("设置主密码", "SampleTestPassword")
+            enter("确认主密码", "SampleTestPassword")
+            compose.onNodeWithText("创建保险库").performClick()
+            awaitText("还没有账户")
+            compose.onNodeWithContentDescription("添加账户").performClick()
+            enter("账户名称", "AccountTest")
+            enter("密钥（Base32）", "JBSWY3DPEHPK3PXP")
+            compose.onNodeWithText("保存").performScrollTo().performClick()
+            awaitText("AccountTest")
+            compose.onNodeWithText("AccountTest").performClick()
+            compose.waitUntil(5_000) { copied.isNotEmpty() }
+            assertEquals(6, copied.length)
+            compose.onNodeWithContentDescription("管理账户").performClick()
+            compose.onNodeWithText("删除账户").performScrollTo().performClick()
+            compose.onNodeWithText("取消").performClick()
+            compose.onNodeWithContentDescription("返回").performClick()
+            awaitText("AccountTest")
+            compose.runOnIdle { state.lock() }
+            awaitText("解锁")
+            compose.onNodeWithText("AccountTest").assertDoesNotExist()
+            enter("主密码", "SampleTestPassword")
+            compose.onNodeWithText("解锁").performClick()
+            awaitText("AccountTest")
+        } finally {
+            scope.cancel()
+            dir.deleteRecursively()
+        }
+    }
+}

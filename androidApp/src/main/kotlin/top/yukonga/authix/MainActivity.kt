@@ -26,6 +26,11 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) model.clipboard.clearExpired()
+    }
+
     override fun onResume() {
         super.onResume()
         model.state.resume()
