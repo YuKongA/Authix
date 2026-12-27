@@ -2,16 +2,47 @@ package top.yukonga.authix
 
 import android.os.Bundle
 import android.view.WindowManager
-import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.fragment.app.FragmentActivity
+import top.yukonga.authix.security.AndroidDeviceUnlock
+import top.yukonga.authix.security.AppVisibility
 import top.yukonga.authix.ui.AuthixApp
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
+    private val model by viewModels<AppVisibility>()
+    private val device = AndroidDeviceUnlock(this)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         enableEdgeToEdge()
-        setContent { AuthixApp() }
+        val state = model.state
+        setContent {
+            BackHandler(state.canGoBack(), state::back)
+            AuthixApp(state, device)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        model.state.resume()
+    }
+
+    override fun onPause() {
+        model.state.hide()
+        super.onPause()
+    }
+
+    override fun onStop() {
+        if (!isChangingConfigurations) model.state.leave()
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        device.cancel()
+        super.onDestroy()
     }
 }

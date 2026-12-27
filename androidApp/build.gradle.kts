@@ -22,6 +22,9 @@ android {
 dependencies {
     implementation(project(":shared"))
     implementation(libs.activity)
+    implementation(libs.biometric)
+    androidTestImplementation(libs.compose.test)
+    debugImplementation(libs.compose.test.manifest)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.runner)
     androidTestImplementation(libs.coroutines.test)
