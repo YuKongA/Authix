@@ -9,6 +9,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.withContext
 import top.yukonga.authix.accounts.Account
+import top.yukonga.authix.otp.OtpAuthUri
+import top.yukonga.authix.transfer.ImportPreview
+import top.yukonga.authix.transfer.QrMatrix
+import top.yukonga.authix.transfer.TransferFailure
+import top.yukonga.authix.transfer.TransferHost
 import top.yukonga.authix.accounts.AccountRepository
 import top.yukonga.authix.accounts.InvalidAccounts
 import top.yukonga.authix.accounts.currentCode
@@ -21,7 +26,10 @@ import top.yukonga.authix.security.LockSession
 import top.yukonga.authix.vault.VaultException
 import top.yukonga.authix.vault.VaultStore
 
-internal enum class Page { LOADING, CREATE, LOCKED, HOME, EDIT, REORDER, SETTINGS, ENABLE, PASSWORD }
+internal enum class Page {
+    LOADING, CREATE, LOCKED, HOME, EDIT, REORDER, SETTINGS, ENABLE, PASSWORD,
+    CAMERA, IMPORT, QR_AUTH, QR,
+}
 
 class AuthixState(
     private val scope: CoroutineScope,
@@ -52,6 +60,11 @@ class AuthixState(
     private var work: Job? = null
     private var timer: Job? = null
     private var generation = 0L
+    val epoch: Long get() = generation
+    internal var preview by mutableStateOf<ImportPreview?>(null)
+        private set
+    internal var qr by mutableStateOf<QrMatrix?>(null)
+        private set
 
     fun start() = perform {
         if (store.exists()) {
@@ -61,6 +74,14 @@ class AuthixState(
     }
 
     internal fun go(next: Page) {
+        if (page == Page.IMPORT && next != page) {
+            preview?.release(accounts)
+            preview = null
+        }
+        if (page == Page.QR && next != page) {
+            qr?.clear()
+            qr = null
+        }
         page = next
         error = null
     }
@@ -72,10 +93,17 @@ class AuthixState(
 
     fun back() {
         if (busy || !canGoBack()) return
-        go(if (page == Page.ENABLE || page == Page.PASSWORD) Page.SETTINGS else Page.HOME)
+        go(when (page) {
+            Page.ENABLE, Page.PASSWORD -> Page.SETTINGS
+            Page.QR_AUTH, Page.QR -> Page.EDIT
+            else -> Page.HOME
+        })
     }
 
-    fun hide() { visible = false }
+    fun hide() {
+        visible = false
+        if (page == Page.QR) go(Page.EDIT)
+    }
 
     fun leave() {
         session.leave(timeout)
@@ -97,6 +125,10 @@ class AuthixState(
         accounts.forEach(Account::clear)
         accounts = emptyList()
         editing = null
+        preview?.release()
+        preview = null
+        qr?.clear()
+        qr = null
     }
 
     fun lock() {
@@ -124,6 +156,8 @@ class AuthixState(
                 action()
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (failure: TransferFailure) {
+                error = failure.description
             } catch (_: InvalidAccounts) {
                 error = "账户数据无效或超出容量，未更改保险库。"
             } catch (failure: DeviceFailure) {
@@ -173,6 +207,66 @@ class AuthixState(
     internal fun copy(account: Account) = perform {
         val code = withContext(Dispatchers.Default) { account.currentCode { Clock.System.now().toEpochMilliseconds() } }
         if (visible && page == Page.HOME && account in accounts) clipboard.copy(code)
+    }
+
+    fun permission(request: Long, granted: Boolean) {
+        if (request != generation || page != Page.HOME) return
+        if (granted) go(Page.CAMERA) else error = "未授权相机。可以从图片识别，或手动输入密钥。"
+    }
+
+    fun cameraFailed() {
+        if (page != Page.CAMERA) return
+        go(Page.HOME)
+        error = "无法打开相机，请从图片识别或手动输入。"
+    }
+
+    fun scanned(value: String) {
+        if (page != Page.CAMERA || !visible) return
+        go(Page.HOME)
+        acceptCode(value)
+    }
+
+    fun readImage(request: Long, read: suspend () -> String) {
+        if (request != generation || page != Page.HOME) return
+        perform { acceptCode(read()) }
+    }
+
+    private fun acceptCode(value: String) {
+        try {
+            val item = Account(OtpAuthUri.parse(value))
+            preview = ImportPreview("标准二维码", accounts, listOf(item))
+            go(Page.IMPORT)
+        } catch (invalid: IllegalArgumentException) {
+            error = invalid.message
+        }
+    }
+
+    internal fun confirmImport(selected: Set<String>) {
+        val current = preview ?: return
+        try {
+            update(current.merge(accounts, selected))
+        } catch (failure: TransferFailure) {
+            error = failure.description
+        }
+    }
+
+    internal fun exportQr(password: String, device: DeviceUnlock?, host: TransferHost) = perform {
+        val target = accounts.single { it.id == editing }
+        val purpose = "qr:${target.id}"
+        val challenge = session.challenge(purpose)
+        if (device == null) store.verify(password) else store.verifyWithDevice(device)
+        val value = try {
+            OtpAuthUri.encode(target.otp)
+        } catch (_: IllegalArgumentException) {
+            throw TransferFailure("无法无损导出此账户，请改用加密备份。")
+        }
+        val result = host.encode(value)
+        if (!visible || page != Page.QR_AUTH || editing != target.id || !session.consume(challenge, purpose)) {
+            result.clear()
+            throw TransferFailure("验证已过期，请重新验证。")
+        }
+        qr = result
+        go(Page.QR)
     }
 
     internal fun setLockDelay(delay: Long) {

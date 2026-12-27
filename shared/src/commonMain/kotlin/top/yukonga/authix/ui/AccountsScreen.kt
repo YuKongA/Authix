@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -26,6 +27,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import top.yukonga.authix.accounts.Account
+import top.yukonga.authix.transfer.TransferHost
+import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
+import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.authix.otp.Otp
 import top.yukonga.authix.otp.codeAt
 import top.yukonga.authix.otp.remainingSeconds
@@ -37,7 +41,8 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.time.Clock
 
 @Composable
-internal fun AccountsScreen(state: AuthixState) {
+internal fun AccountsScreen(state: AuthixState, transfers: TransferHost) {
+    var adding by remember { mutableStateOf(false) }
     val search = remember { TextFieldState() }
     var searching by remember { mutableStateOf(false) }
     var group by remember { mutableStateOf<String?>(null) }
@@ -54,11 +59,18 @@ internal fun AccountsScreen(state: AuthixState) {
             })
         },
         floatingActionButton = {
-            FloatingActionButton({ state.edit(null) }) {
+            FloatingActionButton({ if (!state.busy) adding = true }) {
                 Symbol(MiuixIcons.Symbol.Add, "添加账户", Modifier.size(26.dp), tint = MiuixTheme.colorScheme.onPrimary)
             }
         },
     ) { padding ->
+        OverlayBottomSheet(show = adding, title = "添加账户", onDismissRequest = { adding = false }) {
+            Column(Modifier.navigationBarsPadding().verticalScroll(rememberScrollState())) {
+                ArrowPreference("扫描二维码", onClick = { adding = false; transfers.requestCamera() })
+                ArrowPreference("从图片识别", onClick = { adding = false; transfers.chooseImage() })
+                ArrowPreference("手动输入", onClick = { adding = false; state.edit(null) })
+            }
+        }
         Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding(), Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 660.dp).fillMaxSize().padding(horizontal = 16.dp)) {
                 if (searching) {

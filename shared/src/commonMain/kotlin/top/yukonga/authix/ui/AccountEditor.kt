@@ -72,6 +72,7 @@ internal fun AccountEditor(state: AuthixState) {
             state.update(if (original == null) state.accounts + account else state.accounts.map { if (it === original) account else it })
         }
         if (original != null) {
+            TextButton("显示迁移二维码", { state.go(Page.QR_AUTH) }, Modifier.fillMaxWidth(), enabled = !state.busy)
             TextButton("删除账户", { deleting = true }, Modifier.fillMaxWidth(), enabled = !state.busy,
                 colors = ButtonDefaults.textButtonColors(textColor = MiuixTheme.colorScheme.error))
             OverlayDialog(show = deleting, title = "删除这个账户？", onDismissRequest = { deleting = false },

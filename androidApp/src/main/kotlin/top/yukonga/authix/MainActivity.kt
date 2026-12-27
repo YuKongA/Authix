@@ -20,9 +20,10 @@ class MainActivity : FragmentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         enableEdgeToEdge()
         val state = model.state
+        val transfers = AndroidTransfers(this, state)
         setContent {
             BackHandler(state.canGoBack(), state::back)
-            AuthixApp(state, device)
+            AuthixApp(state, device, transfers)
         }
     }
 

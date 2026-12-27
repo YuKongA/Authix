@@ -9,12 +9,14 @@ import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.ThemeController
 import androidx.compose.ui.Modifier
 import top.yukonga.authix.security.DeviceUnlock
+import top.yukonga.authix.transfer.TransferHost
+import top.yukonga.authix.ui.transfer.*
 import top.yukonga.authix.ui.security.SecurityScreen
 import top.yukonga.authix.ui.security.UnlockScreen
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
-fun AuthixApp(state: AuthixState, device: DeviceUnlock) {
+fun AuthixApp(state: AuthixState, device: DeviceUnlock, transfers: TransferHost) {
     val controller = remember(state.appearance) {
         ThemeController(when (state.appearance) {
             Appearance.SYSTEM -> ColorSchemeMode.System
@@ -29,7 +31,10 @@ fun AuthixApp(state: AuthixState, device: DeviceUnlock) {
         }
         when (state.page) {
             Page.LOADING, Page.CREATE, Page.LOCKED -> UnlockScreen(state, device)
-            Page.HOME -> AccountsScreen(state)
+            Page.HOME -> AccountsScreen(state, transfers)
+            Page.CAMERA -> CameraScreen(state, transfers)
+            Page.IMPORT -> ImportScreen(state)
+            Page.QR_AUTH, Page.QR -> ExportQrScreen(state, device, transfers)
             Page.EDIT -> AccountEditor(state)
             Page.REORDER -> ReorderScreen(state)
             Page.SETTINGS, Page.ENABLE, Page.PASSWORD -> SecurityScreen(state, device)

@@ -11,6 +11,8 @@ import top.yukonga.authix.security.AndroidPreferences
 import top.yukonga.authix.security.DeviceUnlock
 import top.yukonga.authix.storage.AtomicVaultFile
 import top.yukonga.authix.ui.AuthixApp
+import top.yukonga.authix.transfer.TransferHost
+import androidx.compose.runtime.Composable
 import top.yukonga.authix.ui.AuthixState
 import top.yukonga.authix.vault.VaultStore
 import java.nio.file.Files
@@ -32,7 +34,13 @@ class AccountFlowTest {
         fun awaitText(label: String) = compose.waitUntil(12_000) { compose.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
         fun enter(label: String, text: String) = compose.onNode(hasContentDescription(label) and hasSetTextAction()).performTextInput(text)
         try {
-            compose.setContent { AuthixApp(state, device) }
+            val transfers = object : TransferHost {
+                override fun chooseImage(): Unit = error("Unexpected image picker")
+                override fun requestCamera(): Unit = error("Unexpected camera")
+                override suspend fun encode(value: String): Nothing = error("Unexpected export")
+                @Composable override fun Camera() { error("Unexpected camera") }
+            }
+            compose.setContent { AuthixApp(state, device, transfers) }
             compose.runOnIdle { state.start(); state.resume() }
             awaitText("创建保险库")
             enter("设置主密码", "SampleTestPassword")
@@ -40,6 +48,7 @@ class AccountFlowTest {
             compose.onNodeWithText("创建保险库").performClick()
             awaitText("还没有账户")
             compose.onNodeWithContentDescription("添加账户").performClick()
+            compose.onNodeWithText("手动输入").performClick()
             enter("账户名称", "AccountTest")
             enter("密钥（Base32）", "JBSWY3DPEHPK3PXP")
             compose.onNodeWithText("保存").performScrollTo().performClick()
