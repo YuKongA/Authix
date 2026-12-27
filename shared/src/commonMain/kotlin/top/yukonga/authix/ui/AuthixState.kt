@@ -11,6 +11,8 @@ import kotlinx.coroutines.withContext
 import top.yukonga.authix.accounts.Account
 import top.yukonga.authix.otp.OtpAuthUri
 import top.yukonga.authix.transfer.ImportPreview
+import top.yukonga.authix.transfer.google.MigrationBatch
+import top.yukonga.authix.transfer.google.MigrationResult
 import top.yukonga.authix.transfer.QrMatrix
 import top.yukonga.authix.transfer.TransferFailure
 import top.yukonga.authix.transfer.TransferHost
@@ -61,6 +63,9 @@ class AuthixState(
     private var timer: Job? = null
     private var generation = 0L
     val epoch: Long get() = generation
+    private val batch = MigrationBatch()
+    internal var progress by mutableStateOf<MigrationResult.Progress?>(null)
+        private set
     internal var preview by mutableStateOf<ImportPreview?>(null)
         private set
     internal var qr by mutableStateOf<QrMatrix?>(null)
@@ -125,6 +130,7 @@ class AuthixState(
         accounts.forEach(Account::clear)
         accounts = emptyList()
         editing = null
+        cancelBatch()
         preview?.release()
         preview = null
         qr?.clear()
@@ -231,7 +237,35 @@ class AuthixState(
         perform { acceptCode(read()) }
     }
 
+    internal fun cancelBatch() {
+        batch.clear()
+        progress = null
+        error = null
+    }
+
     private fun acceptCode(value: String) {
+        if (value.startsWith("otpauth-migration:", ignoreCase = true)) {
+            try {
+                when (val result = batch.add(value)) {
+                    is MigrationResult.Progress -> {
+                        error = null
+                        progress = result
+                    }
+                    is MigrationResult.Complete -> {
+                        progress = null
+                        preview = ImportPreview("Google Authenticator", accounts, result.accounts, result.rejected)
+                        go(Page.IMPORT)
+                    }
+                }
+            } catch (failure: TransferFailure) {
+                error = failure.description
+            }
+            return
+        }
+        if (progress != null) {
+            error = "正在接收 Google 迁移码。请扫描同一批次，或先取消本次迁移。"
+            return
+        }
         try {
             val item = Account(OtpAuthUri.parse(value))
             preview = ImportPreview("标准二维码", accounts, listOf(item))

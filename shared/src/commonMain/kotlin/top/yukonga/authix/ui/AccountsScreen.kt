@@ -66,7 +66,10 @@ internal fun AccountsScreen(state: AuthixState, transfers: TransferHost) {
     ) { padding ->
         OverlayBottomSheet(show = adding, title = "添加账户", onDismissRequest = { adding = false }) {
             Column(Modifier.navigationBarsPadding().verticalScroll(rememberScrollState())) {
-                ArrowPreference("扫描二维码", onClick = { adding = false; transfers.requestCamera() })
+                ArrowPreference("扫描二维码", summary = "支持 Google Authenticator 批量迁入", onClick = {
+                    adding = false
+                    transfers.requestCamera()
+                })
                 ArrowPreference("从图片识别", onClick = { adding = false; transfers.chooseImage() })
                 ArrowPreference("手动输入", onClick = { adding = false; state.edit(null) })
             }
@@ -82,6 +85,17 @@ internal fun AccountsScreen(state: AuthixState, transfers: TransferHost) {
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Choice("全部", group == null) { group = null }
                         for (item in groups) Choice(item, group == item) { group = item }
+                    }
+                }
+                state.progress?.let { batch ->
+                    Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
+                        Text("Google Authenticator · ${batch.received}/${batch.total}", fontWeight = FontWeight.Medium)
+                        Hint("继续添加同一批次的二维码。全部收齐后才可导入，锁定会清除本次进度。")
+                        Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Choice("扫码", true, transfers::requestCamera)
+                            Choice("选图片", false, transfers::chooseImage)
+                            Choice("取消迁移", false, state::cancelBatch)
+                        }
                     }
                 }
                 ErrorText(state.error)
