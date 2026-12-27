@@ -7,31 +7,31 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.authix.accounts.Account
-import top.yukonga.authix.otp.OtpAuthUri
-import top.yukonga.authix.transfer.ImportPreview
-import top.yukonga.authix.transfer.google.MigrationBatch
-import top.yukonga.authix.transfer.google.MigrationResult
-import top.yukonga.authix.transfer.QrMatrix
-import top.yukonga.authix.transfer.TransferFailure
-import top.yukonga.authix.transfer.TransferHost
-import top.yukonga.authix.transfer.SelectedFile
-import top.yukonga.authix.transfer.BackupInput
-import top.yukonga.authix.transfer.BackupOutput
-import top.yukonga.authix.transfer.ImageInput
-import top.yukonga.authix.transfer.backup.BackupV1
 import top.yukonga.authix.accounts.AccountRepository
 import top.yukonga.authix.accounts.InvalidAccounts
 import top.yukonga.authix.accounts.currentCode
-import kotlin.time.Clock
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import top.yukonga.authix.otp.OtpAuthUri
 import top.yukonga.authix.security.DeviceFailure
 import top.yukonga.authix.security.DeviceUnlock
 import top.yukonga.authix.security.LockSession
+import top.yukonga.authix.transfer.BackupInput
+import top.yukonga.authix.transfer.BackupOutput
+import top.yukonga.authix.transfer.ImageInput
+import top.yukonga.authix.transfer.ImportPreview
+import top.yukonga.authix.transfer.QrMatrix
+import top.yukonga.authix.transfer.SelectedFile
+import top.yukonga.authix.transfer.TransferFailure
+import top.yukonga.authix.transfer.TransferHost
+import top.yukonga.authix.transfer.backup.BackupV1
+import top.yukonga.authix.transfer.google.MigrationBatch
+import top.yukonga.authix.transfer.google.MigrationResult
 import top.yukonga.authix.vault.VaultException
 import top.yukonga.authix.vault.VaultStore
+import kotlin.time.Clock
 
 internal enum class Page {
     LOADING, CREATE, LOCKED, HOME, EDIT, REORDER, SETTINGS, ENABLE, PASSWORD,
@@ -41,12 +41,12 @@ internal enum class Page {
 
 class AuthixState(
     private val scope: CoroutineScope,
-    internal val store: VaultStore,
+    private val store: VaultStore,
     elapsed: () -> Long,
     private val prefs: Preferences,
     private val clipboard: CodeClipboard,
 ) {
-    internal val session = LockSession(elapsed)
+    private val session = LockSession(elapsed)
     internal var page by mutableStateOf(Page.LOADING)
         private set
     internal var busy by mutableStateOf(false)
@@ -58,7 +58,7 @@ class AuthixState(
         private set
     internal var timeout by mutableStateOf(prefs.lockDelay)
         private set
-    internal var appearance by mutableStateOf(prefs.appearance)
+    var appearance by mutableStateOf(prefs.appearance)
         private set
     internal var accounts by mutableStateOf<List<Account>>(emptyList())
         private set
@@ -160,11 +160,12 @@ class AuthixState(
     }
 
     fun lock() {
-        dispose()
         generation++
         session.invalidate()
         timer?.cancel()
+        // Stop a write before wiping arrays it may be serializing on the worker dispatcher.
         work?.cancel()
+        dispose()
         busy = false
         go(Page.LOADING)
         perform {
@@ -174,7 +175,7 @@ class AuthixState(
         }
     }
 
-    internal fun perform(action: suspend () -> Unit) {
+    private fun perform(action: suspend () -> Unit) {
         if (busy) return
         busy = true
         error = null
@@ -272,6 +273,7 @@ class AuthixState(
 
     fun selectedFile(request: Long, file: SelectedFile) {
         if (busy && page != Page.LOADING) return
+        if (request == generation && page !in listOf(Page.CREATE, Page.HOME, Page.SETTINGS, Page.BACKUP_START)) return
         val lockedWhileChoosing = request != generation
         if (lockedWhileChoosing && page != Page.LOCKED && page != Page.LOADING && page != Page.CREATE) return
         discardFile()

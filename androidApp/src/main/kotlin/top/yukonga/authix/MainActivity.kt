@@ -6,7 +6,11 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.core.view.WindowCompat
 import androidx.fragment.app.FragmentActivity
+import top.yukonga.authix.ui.Appearance
 import top.yukonga.authix.security.AndroidDeviceUnlock
 import top.yukonga.authix.security.AppVisibility
 import top.yukonga.authix.ui.AuthixApp
@@ -20,8 +24,19 @@ class MainActivity : FragmentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         enableEdgeToEdge()
         val state = model.state
-        val transfers = AndroidTransfers(this, state)
+        val transfers = AndroidTransfers(this, model)
         setContent {
+            val light = when (state.appearance) {
+                Appearance.LIGHT -> true
+                Appearance.DARK -> false
+                Appearance.SYSTEM -> !LocalConfiguration.current.isNightModeActive
+            }
+            SideEffect {
+                WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = light
+                    isAppearanceLightNavigationBars = light
+                }
+            }
             BackHandler(state.canGoBack(), state::back)
             AuthixApp(state, device, transfers)
         }

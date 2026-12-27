@@ -32,7 +32,7 @@ class BackupStateTest {
 
     @Test fun immediateLockRequiresNewConsentAndExportAuthorization() = runTest {
         val store = VaultStore(TestFile())
-        val state = AuthixState(this, store, { testScheduler.currentTime }, preferences) { error("Unexpected copy") }
+        val state = AuthixState(this, store, { 0L }, preferences) { error("Unexpected copy") }
         suspend fun settle() { coroutineContext[Job]!!.children.toList().joinAll() }
         state.resume()
         state.create(password)

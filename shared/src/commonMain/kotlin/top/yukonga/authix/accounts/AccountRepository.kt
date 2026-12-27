@@ -123,9 +123,14 @@ class AccountRepository(private val store: VaultStore) {
         }
     }
 
-    suspend fun read(payload: ByteArray): List<Account> = try {
-        withContext(Dispatchers.Default) { AccountCodec.decode(payload) }
-    } finally {
-        payload.fill(0)
+    suspend fun read(payload: ByteArray): List<Account> {
+        var unclaimed: List<Account>? = null
+        try {
+            withContext(Dispatchers.Default) { unclaimed = AccountCodec.decode(payload) }
+            return checkNotNull(unclaimed).also { unclaimed = null }
+        } finally {
+            unclaimed?.forEach(Account::clear)
+            payload.fill(0)
+        }
     }
 }

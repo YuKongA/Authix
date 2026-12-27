@@ -15,10 +15,11 @@ import top.yukonga.authix.transfer.BackupOutput
 import top.yukonga.authix.transfer.ImageInput
 import top.yukonga.authix.transfer.backup.BackupV1
 import top.yukonga.authix.transfer.TransferHost
-import top.yukonga.authix.ui.AuthixState
+import top.yukonga.authix.security.AppVisibility
 
-internal class AndroidTransfers(private val activity: FragmentActivity, private val state: AuthixState) : TransferHost {
-    private var pending = -1L
+internal class AndroidTransfers(private val activity: FragmentActivity, private val model: AppVisibility) : TransferHost {
+    private val state get() = model.state
+    private var pending by model::pickerGeneration
     private val image = activity.registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null || pending < 0) return@registerForActivityResult
         val resolver = activity.applicationContext.contentResolver
