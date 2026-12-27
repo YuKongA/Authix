@@ -1,0 +1,181 @@
+package top.yukonga.authix
+
+import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import top.yukonga.authix.accounts.Account
+import top.yukonga.authix.accounts.AccountCodec
+import top.yukonga.authix.accounts.AccountRepository
+import top.yukonga.authix.crypto.Algorithm
+import top.yukonga.authix.otp.Otp
+import top.yukonga.authix.otp.codeAt
+import top.yukonga.authix.storage.AtomicVaultFile
+import top.yukonga.authix.transfer.ImportPreview
+import top.yukonga.authix.transfer.TransferFailure
+import top.yukonga.authix.transfer.backup.BackupV1
+import top.yukonga.authix.vault.VaultException
+import top.yukonga.authix.vault.VaultException.Reason
+import top.yukonga.authix.vault.VaultStore
+import java.io.File
+import java.io.FileDescriptor
+import java.io.IOException
+import java.nio.file.Files
+
+class RestoreDeviceTest {
+    private val backup = "独立文件测试口令"
+    private val original = "源保险库测试密码"
+    private val replacement = "新保险库测试密码"
+    private val portable = listOf(
+        Account(Otp("甲", "a@example.invalid", ByteArray(32) { it.toByte() }, Algorithm.SHA256, 8, 60), "工作"),
+        Account(Otp("乙", "b@example.invalid", ByteArray(64) { (it + 1).toByte() }, Algorithm.SHA512, 8, 45), "个人"),
+    )
+    private val local = Account(Otp("本机", "c@example.invalid", byteArrayOf(7, 6, 5)))
+
+    @Test fun onlyTheEncryptedDocumentCrossesBetweenIndependentStores() = isolated { root ->
+        val sourceFile = AtomicVaultFile(File(root, "source").apply { check(mkdir()) })
+        val destination = File(root, "destination").apply { check(mkdir()) }
+        val source = VaultStore(sourceFile)
+        AccountRepository(source).save(portable, newPassword = original)
+        val initial = checkNotNull(sourceFile.read())
+        source.lock()
+        val live = AccountRepository(source).read(source.unlock(original))
+        val document = File(root, "transfer.authix")
+        document.writeBytes(BackupV1.encode(live, backup))
+        live.forEach(Account::clear)
+        source.lock()
+
+        val target = VaultStore(AtomicVaultFile(destination))
+        val restored = BackupV1.decode(document.readBytes(), backup)
+        assertFalse(target.exists())
+        AccountRepository(target).save(restored, newPassword = replacement)
+        restored.forEach(Account::clear)
+        target.lock()
+        val cold = VaultStore(AtomicVaultFile(destination))
+        assertFalse(cold.hasDevice())
+        refused(Reason.INVALID) { cold.unlock(original) }
+        refused(Reason.INVALID) { cold.unlock(backup) }
+        val reopened = AccountRepository(cold).read(cold.unlock(replacement))
+        assertTrue(AccountCodec.encode(portable).contentEquals(AccountCodec.encode(reopened)))
+        portable.forEachIndexed { index, account ->
+            val rollover = account.otp.period * 1000L
+            for (instant in listOf(rollover - 1, rollover)) {
+                assertTrue(account.otp.codeAt(instant) == reopened[index].otp.codeAt(instant))
+            }
+        }
+        assertTrue(initial.contentEquals(sourceFile.read()))
+    }
+
+    @Test fun failedCancelledOrLockedImportLeavesExistingVaultUntouched() = isolated { dir ->
+        val storage = AtomicVaultFile(dir)
+        val store = VaultStore(storage)
+        val repository = AccountRepository(store)
+        val current = listOf(local)
+        repository.save(current, newPassword = original)
+        val initial = checkNotNull(storage.read())
+        val file = BackupV1.encode(portable, backup)
+        suspend fun preview(bytes: ByteArray, password: String) =
+            ImportPreview("Authix", current, BackupV1.decode(bytes, password))
+        suspend fun reject(bytes: ByteArray, password: String = backup) {
+            try {
+                preview(bytes, password)
+                error("Invalid backup reached preview")
+            } catch (_: TransferFailure) {
+                assertTrue(initial.contentEquals(storage.read()))
+            }
+        }
+        reject(file, original)
+        reject(file.copyOf(file.lastIndex))
+        reject(file.copyOf().apply { this[lastIndex]++ })
+        reject(file.copyOf().apply { this[7] = 2 })
+        reject(file.copyOf().apply { this[8] = 127 })
+        val cancelled = preview(file, backup)
+        cancelled.release()
+        assertTrue(cancelled.rows.all { row -> row.account.otp.secret.all { it == 0.toByte() } })
+        val pending = preview(file, backup)
+        store.lock()
+        refused(Reason.LOCKED) { repository.save(pending.merge(current, emptySet())) }
+        pending.release()
+        assertTrue(initial.contentEquals(storage.read()))
+        assertTrue(AccountCodec.encode(current).contentEquals(VaultStore(AtomicVaultFile(dir)).unlock(original)))
+    }
+
+    @Test fun partialWriteNeitherCreatesAnEmptyVaultNorDamagesAnExistingOne() = isolated { dir ->
+        val full = AtomicVaultFile(dir, FileDescriptor::sync) { output, bytes ->
+            output.write(bytes, 0, bytes.size / 2)
+            throw IOException("No space left")
+        }
+        val target = VaultStore(full)
+        val repository = AccountRepository(target)
+        val restored = BackupV1.decode(BackupV1.encode(portable, backup), backup)
+        refused(Reason.STORAGE) { repository.save(restored, newPassword = replacement) }
+        assertFalse(VaultStore(AtomicVaultFile(dir)).exists())
+        assertTrue(checkNotNull(dir.listFiles()).isEmpty())
+
+        val current = listOf(local)
+        AccountRepository(VaultStore(AtomicVaultFile(dir))).save(current, newPassword = original)
+        val live = repository.read(target.unlock(original))
+        val preview = ImportPreview("Authix", live, restored)
+        refused(Reason.STORAGE) { repository.save(preview.merge(live, emptySet())) }
+        preview.release()
+        assertTrue(AccountCodec.encode(current).contentEquals(VaultStore(AtomicVaultFile(dir)).unlock(original)))
+    }
+
+    @Test fun interruptionBeforeRenamePreservesOriginalAndRetryAppendsOnlyNewRecordsInOrder() = isolated { dir ->
+        val duplicate = Account(Otp("共享", "d@example.invalid", byteArrayOf(1, 2, 3)))
+        val conflict = Account(Otp(local.otp.issuer, local.otp.name, byteArrayOf(4, 5, 6)))
+        val originalRecords = listOf(local, duplicate)
+        val incoming = listOf(portable.first(), conflict, duplicate, portable.last())
+        val file = BackupV1.encode(incoming, backup)
+        AccountRepository(VaultStore(AtomicVaultFile(dir))).save(originalRecords, newPassword = original)
+        val committed = checkNotNull(dir.listFiles()).single()
+        lateinit var staged: File
+        lateinit var candidate: ByteArray
+        val interrupted = AtomicVaultFile(dir, sync = { descriptor ->
+            descriptor.sync()
+            staged = checkNotNull(dir.listFiles()).single { it != committed }
+            candidate = staged.readBytes()
+            throw IOException("Interrupted before rename")
+        })
+        suspend fun restore(store: VaultStore) {
+            val repository = AccountRepository(store)
+            val live = repository.read(store.unlock(original))
+            assertTrue(AccountCodec.encode(originalRecords).contentEquals(AccountCodec.encode(live)))
+            val preview = ImportPreview("Authix", live, BackupV1.decode(file, backup))
+            try {
+                repository.save(preview.merge(live, emptySet()))
+            } finally {
+                preview.release()
+                store.lock()
+            }
+        }
+        refused(Reason.STORAGE) { restore(VaultStore(interrupted)) }
+        // Recreate the staged ciphertext left if the process died before finally ran.
+        staged.writeBytes(candidate)
+        restore(VaultStore(AtomicVaultFile(dir)))
+        val cold = VaultStore(AtomicVaultFile(dir))
+        assertTrue(AccountCodec.encode(originalRecords + portable).contentEquals(cold.unlock(original)))
+        assertEquals(committed, checkNotNull(dir.listFiles()).single())
+    }
+
+    private fun isolated(test: suspend (File) -> Unit) = runTest {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = Files.createTempDirectory(context.noBackupFilesDir.toPath(), "restore-test-").toFile()
+        try {
+            test(root)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    private suspend fun refused(reason: Reason, operation: suspend () -> Unit) {
+        try {
+            operation()
+            error("Expected vault failure")
+        } catch (failure: VaultException) {
+            assertEquals(reason, failure.reason)
+        }
+    }
+}
