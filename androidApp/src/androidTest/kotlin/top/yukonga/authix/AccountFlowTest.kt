@@ -35,6 +35,8 @@ class AccountFlowTest {
         fun enter(label: String, text: String) = compose.onNode(hasContentDescription(label) and hasSetTextAction()).performTextInput(text)
         try {
             val transfers = object : TransferHost {
+                override fun openBackup(): Unit = error("Unexpected backup picker")
+                override fun createBackup(): Unit = error("Unexpected backup destination")
                 override fun chooseImage(): Unit = error("Unexpected image picker")
                 override fun requestCamera(): Unit = error("Unexpected camera")
                 override suspend fun encode(value: String): Nothing = error("Unexpected export")

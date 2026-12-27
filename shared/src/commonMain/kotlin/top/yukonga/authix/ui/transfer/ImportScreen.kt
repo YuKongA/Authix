@@ -47,6 +47,7 @@ internal fun ImportScreen(state: AuthixState) {
                         Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
                             Text(listOf(otp.issuer, otp.name).filter { it.isNotEmpty() }.joinToString(" · "))
                             Hint("${otp.algorithm} · ${otp.digits} 位 · ${otp.period} 秒")
+                            if (row.account.group.isNotEmpty()) Hint("分组：${row.account.group}")
                             when (row.match) {
                                 Match.NEW -> Hint("新增")
                                 Match.SAME -> Hint("已存在，跳过")
@@ -58,7 +59,8 @@ internal fun ImportScreen(state: AuthixState) {
                     items(preview.rejected) { Hint(it) }
                 }
                 ErrorText(state.error)
-                if (added > 0) Primary("导入 $added 个账户", state.busy) { state.confirmImport(keep) }
+                if (preview.freshRestore) Primary("设置新主密码", state.busy) { state.confirmImport(emptySet()) }
+                else if (added > 0) Primary("导入 $added 个账户", state.busy) { state.confirmImport(keep) }
                 else TextButton("取消导入", state::back, Modifier.fillMaxWidth())
             }
         }

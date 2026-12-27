@@ -9,23 +9,50 @@ import kotlinx.coroutines.withContext
 import top.yukonga.authix.qr.QrImages
 import top.yukonga.authix.qr.QrScanner
 import top.yukonga.authix.storage.readDocument
+import top.yukonga.authix.storage.writeBackup
+import top.yukonga.authix.transfer.BackupInput
+import top.yukonga.authix.transfer.BackupOutput
+import top.yukonga.authix.transfer.ImageInput
+import top.yukonga.authix.transfer.backup.BackupV1
 import top.yukonga.authix.transfer.TransferHost
 import top.yukonga.authix.ui.AuthixState
 
 internal class AndroidTransfers(private val activity: FragmentActivity, private val state: AuthixState) : TransferHost {
     private var pending = -1L
     private val image = activity.registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) state.readImage(pending) {
-            val data = activity.contentResolver.readDocument(uri, 16 * 1024 * 1024)
+        if (uri == null || pending < 0) return@registerForActivityResult
+        val resolver = activity.applicationContext.contentResolver
+        state.selectedFile(pending, ImageInput {
+            val data = resolver.readDocument(uri, 16 * 1024 * 1024)
             try {
                 withContext(Dispatchers.Default) { QrImages.image(data) }
             } finally {
                 data.fill(0)
             }
-        }
+        })
+    }
+    private val readBackup = activity.registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null || pending < 0) return@registerForActivityResult
+        val resolver = activity.applicationContext.contentResolver
+        state.selectedFile(pending, BackupInput { resolver.readDocument(uri, BackupV1.MAX_BYTES) })
+    }
+    private val export = activity.registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        if (uri == null || pending < 0) return@registerForActivityResult
+        val resolver = activity.applicationContext.contentResolver
+        state.selectedFile(pending, BackupOutput { data -> resolver.writeBackup(uri, data) })
     }
     private val permission = activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         state.permission(pending, granted)
+    }
+
+    override fun openBackup() {
+        pending = state.epoch
+        readBackup.launch(arrayOf("*/*"))
+    }
+
+    override fun createBackup() {
+        pending = state.epoch
+        export.launch("Authix-${java.time.LocalDate.now()}.authix")
     }
 
     override fun chooseImage() {

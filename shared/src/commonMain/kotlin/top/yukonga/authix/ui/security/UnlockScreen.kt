@@ -18,6 +18,8 @@ import top.yukonga.authix.resources.Res
 import top.yukonga.authix.resources.app_name
 import top.yukonga.authix.resources.mark
 import top.yukonga.authix.security.DeviceUnlock
+import top.yukonga.authix.transfer.TransferHost
+import top.yukonga.authix.ui.transfer.ResumeFile
 import top.yukonga.authix.ui.*
 import top.yukonga.miuix.kmp.basic.*
 import top.yukonga.miuix.kmp.preference.ArrowPreference
@@ -26,7 +28,7 @@ import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
-internal fun UnlockScreen(state: AuthixState, device: DeviceUnlock) {
+internal fun UnlockScreen(state: AuthixState, device: DeviceUnlock, host: TransferHost) {
     val password = remember(state.page) { TextFieldState() }
     val confirm = remember(state.page) { TextFieldState() }
     Scaffold { padding ->
@@ -57,6 +59,10 @@ internal fun UnlockScreen(state: AuthixState, device: DeviceUnlock) {
                     } else if (value.isEmpty()) state.error = "请输入主密码。"
                     else state.unlock(value, null)
                 }
+                if (creating) {
+                    if (state.fileWaiting) ResumeFile(state)
+                    else TextButton("从备份恢复", host::openBackup, Modifier.fillMaxWidth(), enabled = !state.busy)
+                }
                 if (!creating && state.quick) {
                     TextButton("使用指纹或锁屏密码", { state.unlock("", device) }, Modifier.fillMaxWidth(), enabled = !state.busy)
                 }
@@ -66,7 +72,7 @@ internal fun UnlockScreen(state: AuthixState, device: DeviceUnlock) {
 }
 
 @Composable
-internal fun SecurityScreen(state: AuthixState, device: DeviceUnlock) {
+internal fun SecurityScreen(state: AuthixState, device: DeviceUnlock, host: TransferHost) {
     if (state.page == Page.SETTINGS) {
         Form("设置", state::back) {
             SmallTitle("安全")
@@ -81,6 +87,12 @@ internal fun SecurityScreen(state: AuthixState, device: DeviceUnlock) {
                 for ((millis, label) in listOf(0L to "立即", 30_000L to "30 秒", 60_000L to "1 分钟")) {
                     RadioButtonPreference(label, state.timeout == millis, { state.setLockDelay(millis) })
                 }
+            }
+            SmallTitle("数据管理")
+            Card {
+                ArrowPreference("导入备份", summary = "选择本地 .authix 文件", onClick = host::openBackup,
+                    enabled = !state.busy && state.progress == null)
+                ArrowPreference("加密备份", summary = "导出所有账户和分组", onClick = { state.go(Page.BACKUP_START) }, enabled = !state.busy)
             }
             SmallTitle("外观")
             Card {

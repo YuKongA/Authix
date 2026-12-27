@@ -28,6 +28,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import top.yukonga.authix.accounts.Account
 import top.yukonga.authix.transfer.TransferHost
+import top.yukonga.authix.ui.transfer.ResumeFile
 import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.authix.otp.Otp
@@ -72,6 +73,7 @@ internal fun AccountsScreen(state: AuthixState, transfers: TransferHost) {
                 })
                 ArrowPreference("从图片识别", onClick = { adding = false; transfers.chooseImage() })
                 ArrowPreference("手动输入", onClick = { adding = false; state.edit(null) })
+                ArrowPreference("导入备份", enabled = state.progress == null, onClick = { adding = false; transfers.openBackup() })
             }
         }
         Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding(), Alignment.TopCenter) {
@@ -87,6 +89,7 @@ internal fun AccountsScreen(state: AuthixState, transfers: TransferHost) {
                         for (item in groups) Choice(item, group == item) { group = item }
                     }
                 }
+                if (state.fileWaiting) ResumeFile(state)
                 state.progress?.let { batch ->
                     Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
                         Text("Google Authenticator · ${batch.received}/${batch.total}", fontWeight = FontWeight.Medium)

@@ -9,15 +9,23 @@ class ImportPreview(
     private val original: List<Account>,
     incoming: List<Account>,
     val rejected: List<String> = emptyList(),
+    val freshRestore: Boolean = false,
 ) {
     enum class Match { NEW, SAME, CONFLICT }
     class Row(val account: Account, val match: Match)
 
     val rows: List<Row>
     init {
+        rows = if (freshRestore) {
+            require(original.isEmpty())
+            incoming.map { Row(it, Match.NEW) }
+        } else classify(incoming)
+    }
+
+    private fun classify(incoming: List<Account>): List<Row> {
         val byName = original.groupByTo(mutableMapOf()) { it.otp.issuer to it.otp.name }
         val ids = original.mapTo(mutableSetOf()) { it.id }
-        rows = incoming.map { item ->
+        return incoming.map { item ->
             val otp = item.otp
             val matching = byName.getOrPut(otp.issuer to otp.name) { mutableListOf() }
             val kind = when {

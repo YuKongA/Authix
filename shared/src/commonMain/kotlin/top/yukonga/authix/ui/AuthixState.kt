@@ -16,6 +16,11 @@ import top.yukonga.authix.transfer.google.MigrationResult
 import top.yukonga.authix.transfer.QrMatrix
 import top.yukonga.authix.transfer.TransferFailure
 import top.yukonga.authix.transfer.TransferHost
+import top.yukonga.authix.transfer.SelectedFile
+import top.yukonga.authix.transfer.BackupInput
+import top.yukonga.authix.transfer.BackupOutput
+import top.yukonga.authix.transfer.ImageInput
+import top.yukonga.authix.transfer.backup.BackupV1
 import top.yukonga.authix.accounts.AccountRepository
 import top.yukonga.authix.accounts.InvalidAccounts
 import top.yukonga.authix.accounts.currentCode
@@ -31,6 +36,7 @@ import top.yukonga.authix.vault.VaultStore
 internal enum class Page {
     LOADING, CREATE, LOCKED, HOME, EDIT, REORDER, SETTINGS, ENABLE, PASSWORD,
     CAMERA, IMPORT, QR_AUTH, QR,
+    RESTORE, NEW_MASTER, BACKUP_START, BACKUP_AUTH, BACKUP_PASSWORD, BACKUP_DONE,
 }
 
 class AuthixState(
@@ -79,9 +85,10 @@ class AuthixState(
     }
 
     internal fun go(next: Page) {
-        if (page == Page.IMPORT && next != page) {
+        if ((page == Page.IMPORT || page == Page.NEW_MASTER) && next != Page.NEW_MASTER && next != Page.IMPORT) {
             preview?.release(accounts)
             preview = null
+            creatingFromBackup = false
         }
         if (page == Page.QR && next != page) {
             qr?.clear()
@@ -99,7 +106,16 @@ class AuthixState(
     fun back() {
         if (busy || !canGoBack()) return
         go(when (page) {
-            Page.ENABLE, Page.PASSWORD -> Page.SETTINGS
+            Page.ENABLE, Page.PASSWORD, Page.BACKUP_START, Page.BACKUP_DONE -> Page.SETTINGS
+            Page.BACKUP_AUTH, Page.BACKUP_PASSWORD -> {
+                discardFile()
+                Page.SETTINGS
+            }
+            Page.NEW_MASTER -> Page.IMPORT
+            Page.RESTORE, Page.IMPORT -> {
+                discardFile()
+                if (creatingFromBackup) Page.CREATE else Page.HOME
+            }
             Page.QR_AUTH, Page.QR -> Page.EDIT
             else -> Page.HOME
         })
@@ -108,6 +124,10 @@ class AuthixState(
     fun hide() {
         visible = false
         if (page == Page.QR) go(Page.EDIT)
+        if (page == Page.BACKUP_PASSWORD) {
+            backupGrant = null
+            go(Page.BACKUP_AUTH)
+        }
     }
 
     fun leave() {
@@ -130,6 +150,8 @@ class AuthixState(
         accounts.forEach(Account::clear)
         accounts = emptyList()
         editing = null
+        discardFile()
+        creatingFromBackup = false
         cancelBatch()
         preview?.release()
         preview = null
@@ -232,9 +254,106 @@ class AuthixState(
         acceptCode(value)
     }
 
-    fun readImage(request: Long, read: suspend () -> String) {
-        if (request != generation || page != Page.HOME) return
-        perform { acceptCode(read()) }
+    private var input: BackupInput? = null
+    private var destination: BackupOutput? = null
+    private var creatingFromBackup = false
+    private var backupGrant: LockSession.Challenge? = null
+    private var image: ImageInput? = null
+    internal var fileWaiting by mutableStateOf(false)
+        private set
+
+    private fun discardFile() {
+        destination = null
+        input = null
+        image = null
+        fileWaiting = false
+        backupGrant = null
+    }
+
+    fun selectedFile(request: Long, file: SelectedFile) {
+        if (busy && page != Page.LOADING) return
+        val lockedWhileChoosing = request != generation
+        if (lockedWhileChoosing && page != Page.LOCKED && page != Page.LOADING && page != Page.CREATE) return
+        discardFile()
+        when (file) {
+            is BackupInput -> input = file
+            is BackupOutput -> destination = file
+            is ImageInput -> image = file
+        }
+        // A picker may outlive auto-lock. Keep only its document handle, never an
+        // authorization or decoded result; require fresh unlock and explicit consent.
+        fileWaiting = true
+        if (!lockedWhileChoosing) continueFile()
+    }
+
+    internal fun cancelFile() = discardFile()
+
+    internal fun continueFile() {
+        if (!fileWaiting || busy) return
+        val selectedImage = image
+        fileWaiting = false
+        when {
+            selectedImage != null && page == Page.HOME -> {
+                image = null
+                perform { acceptCode(selectedImage.read()) }
+            }
+            input != null -> {
+                creatingFromBackup = page == Page.CREATE
+                go(Page.RESTORE)
+            }
+            destination != null && page != Page.CREATE -> go(Page.BACKUP_AUTH)
+            else -> discardFile()
+        }
+    }
+
+    internal fun restore(password: String) = perform {
+        val source = input ?: throw TransferFailure("请重新选择备份文件。")
+        val data = source.read()
+        val items = try {
+            BackupV1.decode(data, password)
+        } finally {
+            data.fill(0)
+        }
+        input = null
+        preview = ImportPreview("Authix 加密备份", accounts, items, freshRestore = creatingFromBackup)
+        go(Page.IMPORT)
+    }
+
+    internal fun createRestored(password: String) = perform {
+        val current = preview ?: throw TransferFailure("请重新预览备份。")
+        if (!current.freshRestore) throw TransferFailure("请重新预览备份。")
+        val restored = current.rows.map { it.account }
+        repository.save(restored, newPassword = password)
+        accounts = restored
+        creatingFromBackup = false
+        go(Page.HOME)
+    }
+
+    internal fun authorizeBackup(password: String, device: DeviceUnlock?) = perform {
+        val challenge = session.challenge("backup")
+        if (device == null) store.verify(password) else store.verifyWithDevice(device)
+        if (!visible || page != Page.BACKUP_AUTH || destination == null) throw TransferFailure("请回到应用重新验证。")
+        backupGrant = challenge
+        go(Page.BACKUP_PASSWORD)
+    }
+
+    internal fun writeBackup(password: String) = perform {
+        val target = destination ?: throw TransferFailure("请重新选择保存位置。")
+        val grant = backupGrant
+        backupGrant = null
+        val snapshot = accounts
+        try {
+            val data = BackupV1.encode(snapshot, password)
+            if (grant == null || !visible || page != Page.BACKUP_PASSWORD || snapshot !== accounts ||
+                !session.consume(grant, "backup")) throw TransferFailure("授权已过期，请重新验证。")
+            target.write(data)
+            destination = null
+            go(Page.BACKUP_DONE)
+        } catch (failure: TransferFailure) {
+            destination = null
+            go(Page.BACKUP_START)
+            throw failure
+        }
     }
 
     internal fun cancelBatch() {
@@ -277,6 +396,7 @@ class AuthixState(
 
     internal fun confirmImport(selected: Set<String>) {
         val current = preview ?: return
+        if (current.freshRestore) return go(Page.NEW_MASTER)
         try {
             update(current.merge(accounts, selected))
         } catch (failure: TransferFailure) {

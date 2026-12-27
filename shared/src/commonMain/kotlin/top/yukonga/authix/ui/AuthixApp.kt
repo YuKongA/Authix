@@ -30,14 +30,16 @@ fun AuthixApp(state: AuthixState, device: DeviceUnlock, transfers: TransferHost)
             return@MiuixTheme
         }
         when (state.page) {
-            Page.LOADING, Page.CREATE, Page.LOCKED -> UnlockScreen(state, device)
+            Page.LOADING, Page.CREATE, Page.LOCKED -> UnlockScreen(state, device, transfers)
+            Page.RESTORE, Page.NEW_MASTER, Page.BACKUP_START, Page.BACKUP_AUTH,
+            Page.BACKUP_PASSWORD, Page.BACKUP_DONE -> BackupScreen(state, device, transfers)
             Page.HOME -> AccountsScreen(state, transfers)
             Page.CAMERA -> CameraScreen(state, transfers)
             Page.IMPORT -> ImportScreen(state)
             Page.QR_AUTH, Page.QR -> ExportQrScreen(state, device, transfers)
             Page.EDIT -> AccountEditor(state)
             Page.REORDER -> ReorderScreen(state)
-            Page.SETTINGS, Page.ENABLE, Page.PASSWORD -> SecurityScreen(state, device)
+            Page.SETTINGS, Page.ENABLE, Page.PASSWORD -> SecurityScreen(state, device, transfers)
         }
     }
 }
