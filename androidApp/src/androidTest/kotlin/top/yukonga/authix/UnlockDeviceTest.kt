@@ -28,7 +28,7 @@ class UnlockDeviceTest {
                 }
             }
             compose.onNodeWithText(label(Res.string.app_name)).assertIsDisplayed()
-            compose.onNodeWithText(label(Res.string.lock_now)).assertDoesNotExist()
+            compose.onNodeWithText(label(Res.string.lock_delay)).assertDoesNotExist()
             compose.runOnIdle {
                 assertTrue(compose.activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0)
             }

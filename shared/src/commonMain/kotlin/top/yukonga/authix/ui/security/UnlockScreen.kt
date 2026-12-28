@@ -103,8 +103,14 @@ private fun GateFrame(modifier: Modifier, content: @Composable (LayerBackdrop?) 
     }
 }
 
-private val delays = listOf(0L, 30_000L, 60_000L)
-private val delayLabels = listOf(Res.string.lock_immediately, Res.string.lock_30_seconds, Res.string.lock_1_minute)
+private val delays = listOf(0L, 5_000L, 15_000L, 30_000L, 60_000L)
+private val delayLabels = listOf(
+    Res.string.lock_immediately,
+    Res.string.lock_5_seconds,
+    Res.string.lock_15_seconds,
+    Res.string.lock_30_seconds,
+    Res.string.lock_1_minute,
+)
 private val modes = Appearance.entries.map {
     when (it) {
         Appearance.SYSTEM -> Res.string.theme_system
@@ -162,10 +168,9 @@ internal fun SettingsScreen(state: AuthixState, device: DeviceUnlock, host: Tran
                     summary = stringResource(Res.string.auto_prompt_hint))
                 GlassDropdownPreference(
                     title = stringResource(Res.string.lock_delay), items = delayLabels.map { stringResource(it) },
-                    selectedIndex = delays.indexOf(state.timeout), backdrop = scene,
+                    selectedIndex = delays.indexOf(state.timeout).coerceAtLeast(0), backdrop = scene,
                     onSelectedIndexChange = { state.setLockDelay(delays[it]) },
                 )
-                ArrowPreference(stringResource(Res.string.lock_now), onClick = state::lock)
                 ArrowPreference(stringResource(Res.string.disable_app_lock), onClick = { state.go(Page.REMOVE_LOCK) }, enabled = !state.busy)
             }
             SwitchPreference(state.allowScreenshots, state::changeAllowScreenshots, stringResource(Res.string.allow_screenshots),

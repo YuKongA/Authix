@@ -214,9 +214,9 @@ class AccountFlowTest {
         awaitText(label(Res.string.password_current))
         settingsTab.assertDoesNotExist()
         compose.onNodeWithContentDescription(label(Res.string.back)).performClick()
-        awaitText(label(Res.string.lock_now))
+        awaitText(label(Res.string.lock_delay))
         settingsTab.assertIsSelected()
-        compose.onNodeWithText(label(Res.string.lock_now)).performScrollTo().performClick()
+        compose.runOnIdle { state.lock() }
         awaitText(label(Res.string.unlock))
         compose.onNodeWithText("AccountTest").assertDoesNotExist()
         val password = compose.onNode(hasContentDescription(label(Res.string.password_label)) and hasSetTextAction())
@@ -234,7 +234,7 @@ class AccountFlowTest {
         settingsTab.performClick()
         awaitText(label(Res.string.auto_prompt))
         compose.onNodeWithText(label(Res.string.auto_prompt)).performScrollTo().performClick()
-        compose.onNodeWithText(label(Res.string.lock_now)).performScrollTo().performClick()
+        compose.runOnIdle { state.lock() }
         awaitText(label(Res.string.unlock))
         compose.runOnIdle { state.hide(); state.leave() }
         compose.runOnIdle { state.resume() }
@@ -264,7 +264,7 @@ class AccountFlowTest {
         noMatches.assertDoesNotExist()
         compose.onNodeWithText("AccountTest").assertDoesNotExist()
         settingsTab.performClick()
-        awaitText(label(Res.string.lock_now))
+        awaitText(label(Res.string.lock_delay))
         settingsTab.assertIsSelected()
     }
 }
