@@ -27,6 +27,7 @@ import top.yukonga.authix.ui.*
 import top.yukonga.authix.vault.Protection
 import top.yukonga.miuix.kmp.basic.*
 import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
@@ -39,10 +40,42 @@ import top.yukonga.miuix.kmp.utils.overScrollVertical
 @Composable
 internal fun UnlockScreen(page: Page, state: AuthixState, device: DeviceUnlock, host: TransferHost) {
     val skip = remember { ModalFocus() }
+    GateFrame(skip.background()) { backdrop ->
+        when (page) {
+            Page.LOADING -> {
+                ErrorText(state.error)
+                if (state.error != null) Primary(stringResource(Res.string.retry), state.busy, state::start)
+            }
+            Page.CREATE -> if (state.fileWaiting) ResumeFile(state) else {
+                ProtectionOptions(page, state, device, skip, backdrop)
+                TextButton(stringResource(Res.string.restore_backup), host::openBackup, Modifier.fillMaxWidth(), enabled = !state.busy)
+                TextButton(stringResource(Res.string.account_file_import), host::openAccounts, Modifier.fillMaxWidth(), enabled = !state.busy)
+            }
+            else -> {
+                UnlockHint()
+                Authorization(state, device, stringResource(Res.string.unlock), backdrop, state::unlock)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SystemGate(locked: Boolean) {
+    GateFrame(coveredPage) { if (locked) UnlockHint() }
+}
+
+@Composable
+private fun UnlockHint() {
+    Text(stringResource(Res.string.unlock_hint), style = MiuixTheme.textStyles.footnote1,
+        textAlign = TextAlign.Center, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+}
+
+@Composable
+private fun GateFrame(modifier: Modifier, content: @Composable (LayerBackdrop?) -> Unit) {
     val colors = MiuixTheme.colorScheme
     val backdrop = if (LocalPageBackdrop.current != null) rememberLayerBackdrop() else null
     // Only the decorative background is sampled. The secure fields never sample themselves.
-    Scaffold(modifier = skip.background(), contentWindowInsets = safeInsets()) { padding ->
+    Scaffold(modifier = modifier, contentWindowInsets = safeInsets()) { padding ->
         val recording = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier
         Box(Modifier.fillMaxSize().then(recording).background(Brush.verticalGradient(
             listOf(lerp(colors.surface, colors.primary, .16f), colors.surface, colors.surface),
@@ -56,22 +89,7 @@ internal fun UnlockScreen(page: Page, state: AuthixState, device: DeviceUnlock, 
             ) {
                 Image(painterResource(Res.drawable.mark), null, Modifier.size(88.dp))
                 Text(stringResource(Res.string.app_name), fontWeight = FontWeight.SemiBold, fontSize = 34.sp)
-                if (page == Page.LOADING) {
-                    ErrorText(state.error)
-                    if (state.error != null) Primary(stringResource(Res.string.retry), state.busy, state::start)
-                    return@Column
-                }
-                if (page == Page.CREATE) {
-                    if (state.fileWaiting) ResumeFile(state)
-                    else {
-                        ProtectionOptions(page, state, device, skip, backdrop)
-                        TextButton(stringResource(Res.string.restore_backup), host::openBackup, Modifier.fillMaxWidth(), enabled = !state.busy)
-                    }
-                } else {
-                    Text(stringResource(Res.string.unlock_hint), style = MiuixTheme.textStyles.footnote1,
-                        textAlign = TextAlign.Center, color = colors.onSurfaceVariantSummary)
-                    Authorization(state, device, stringResource(Res.string.unlock), backdrop, state::unlock)
-                }
+                content(backdrop)
             }
         }
     }
@@ -144,6 +162,10 @@ internal fun SecurityScreen(page: Page, state: AuthixState, device: DeviceUnlock
                 ArrowPreference(stringResource(Res.string.import_backup), summary = stringResource(Res.string.import_backup_hint), onClick = host::openBackup,
                     enabled = !state.busy && state.progress == null)
                 ArrowPreference(stringResource(Res.string.encrypted_backup), summary = stringResource(Res.string.encrypted_backup_hint), onClick = { state.go(Page.BACKUP_START) }, enabled = !state.busy)
+                ArrowPreference(stringResource(Res.string.account_file_import), summary = stringResource(Res.string.account_file_import_hint),
+                    onClick = host::openAccounts, enabled = !state.busy && state.progress == null)
+                ArrowPreference(stringResource(Res.string.account_file_export), summary = stringResource(Res.string.account_file_export_hint),
+                    onClick = { state.go(Page.EXPORT_START) }, enabled = !state.busy && state.accounts.isNotEmpty())
             }
             PreferenceGroup(stringResource(Res.string.appearance)) {
                 GlassDropdownPreference(

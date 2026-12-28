@@ -206,8 +206,10 @@ private fun AddAccountSheet(focus: ModalFocus, state: AuthixState, host: Transfe
                     modifier = if (state.progress != null) Modifier.focusRequester(focus.last) else Modifier,
                     startAction = { SheetIcon(MiuixIcons.Symbol.Edit) }, onClick = { choose { state.edit(null) } })
                 ArrowPreference(stringResource(Res.string.import_backup), enabled = focus.visible && state.progress == null,
-                    modifier = if (state.progress == null) Modifier.focusRequester(focus.last) else Modifier,
                     startAction = { SheetIcon(MiuixIcons.Symbol.Import) }, onClick = { choose(host::openBackup) })
+                ArrowPreference(stringResource(Res.string.account_file_import), enabled = focus.visible && state.progress == null,
+                    modifier = if (state.progress == null) Modifier.focusRequester(focus.last) else Modifier,
+                    startAction = { SheetIcon(MiuixIcons.Symbol.Import) }, onClick = { choose(host::openAccounts) })
             }
         }
     }
