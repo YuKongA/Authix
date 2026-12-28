@@ -17,8 +17,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -162,17 +162,31 @@ private fun CodeLine(otp: Otp, now: Long) {
     }
     val left = otp.remainingSeconds(now)
     val color = if (left <= 5) MiuixTheme.colorScheme.error else MiuixTheme.colorScheme.primary
+    val compact = otp.period <= 99
+    val timerStyle = MiuixTheme.textStyles.footnote1.copy(fontFeatureSettings = "tnum")
     Row(Modifier.fillMaxWidth().heightIn(min = 54.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(code, Modifier.weight(1f), color = color, maxLines = 1, letterSpacing = 1.8.sp,
             fontWeight = FontWeight.SemiBold, style = MiuixTheme.textStyles.title1.copy(fontFeatureSettings = "tnum"),
             autoSize = TextAutoSize.StepBased(14.sp, 34.sp))
-        Box(Modifier.size(48.dp).semantics { contentDescription = "剩余 $left 秒" }, Alignment.Center) {
+        Box(Modifier.size(48.dp).clearAndSetSemantics {
+            if (compact) contentDescription = "剩余 $left 秒"
+        }, Alignment.Center) {
             Canvas(Modifier.size(36.dp)) {
                 val stroke = Stroke(3.dp.toPx(), cap = StrokeCap.Round)
                 drawCircle(color.copy(alpha = .15f), style = stroke)
                 drawArc(color, -90f, 360f * left / otp.period, false, style = stroke)
             }
-            Text(left.toString(), Modifier.widthIn(max = 30.dp), color, maxLines = 1, autoSize = TextAutoSize.StepBased(5.sp, 13.sp))
+            if (compact) Text(left.toString(), color = color, style = timerStyle, maxLines = 1,
+                autoSize = TextAutoSize.StepBased(12.sp, 13.sp))
         }
     }
+    if (!compact) Text(remainingLabel(left), color = color, style = timerStyle)
+}
+
+internal fun remainingLabel(seconds: Int): String = buildString {
+    append("剩余 ")
+    if (seconds >= 86400) append("${seconds / 86400} 天 ")
+    if (seconds >= 3600) append("${seconds / 3600 % 24} 小时 ")
+    if (seconds >= 60) append("${seconds / 60 % 60} 分 ")
+    append("${seconds % 60} 秒")
 }
