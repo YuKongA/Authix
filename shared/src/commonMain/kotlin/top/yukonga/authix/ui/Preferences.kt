@@ -4,6 +4,8 @@ enum class Appearance(val label: String) { SYSTEM("跟随系统"), LIGHT("浅色
 
 interface Preferences {
     var appearance: Appearance
+    var blur: Boolean
+    var smoothCorners: Boolean
     var lockDelay: Long
 }
 

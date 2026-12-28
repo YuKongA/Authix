@@ -18,6 +18,9 @@ compose = { id = "org.jetbrains.compose", version.ref = "compose" }
 foundation = { module = "org.jetbrains.compose.foundation:foundation", version.ref = "compose" }
 resources = { module = "org.jetbrains.compose.components:components-resources", version.ref = "compose" }
 miuix-ui = { module = "top.yukonga.miuix.kmp:miuix-ui", version.ref = "miuix" }
+miuix-glass = { module = "top.yukonga.miuix.kmp:miuix-glass", version.ref = "miuix" }
+miuix-nav = { module = "top.yukonga.miuix.kmp:miuix-nav", version.ref = "miuix" }
+navigationevent = "androidx.navigationevent:navigationevent-compose:1.2.0"
 miuix-preference = { module = "top.yukonga.miuix.kmp:miuix-preference", version.ref = "miuix" }
 crypto-core = { module = "dev.whyoleg.cryptography:cryptography-core", version.ref = "crypto" }
 crypto-jdk = { module = "dev.whyoleg.cryptography:cryptography-provider-jdk", version.ref = "crypto" }

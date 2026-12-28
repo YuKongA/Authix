@@ -19,6 +19,8 @@ class BackupStateTest {
     private val preferences = object : Preferences {
         override var lockDelay = 0L
         override var appearance = Appearance.SYSTEM
+        override var blur = true
+        override var smoothCorners = true
     }
     private class TestFile : VaultFile {
         var contents: ByteArray? = null

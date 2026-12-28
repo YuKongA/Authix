@@ -12,6 +12,14 @@ internal class AndroidPreferences(context: Context) : Preferences {
         get() = Appearance.entries.firstOrNull { it.name == values.getString("theme", null) } ?: Appearance.SYSTEM
         set(value) { values.edit { putString("theme", value.name) } }
 
+    override var blur: Boolean
+        get() = values.getBoolean("blur", true)
+        set(value) { values.edit { putBoolean("blur", value) } }
+
+    override var smoothCorners: Boolean
+        get() = values.getBoolean("smoothCorners", true)
+        set(value) { values.edit { putBoolean("smoothCorners", value) } }
+
     override var lockDelay: Long
         get() = values.getLong("delay", 30_000L)
         set(value) { values.edit { putLong("delay", value) } }

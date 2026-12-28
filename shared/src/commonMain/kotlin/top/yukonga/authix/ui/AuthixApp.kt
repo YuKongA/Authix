@@ -5,15 +5,40 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import top.yukonga.miuix.kmp.theme.ColorSchemeMode
-import top.yukonga.miuix.kmp.theme.ThemeController
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import top.yukonga.authix.security.DeviceUnlock
 import top.yukonga.authix.transfer.TransferHost
 import top.yukonga.authix.ui.transfer.*
 import top.yukonga.authix.ui.security.SecurityScreen
 import top.yukonga.authix.ui.security.UnlockScreen
+import top.yukonga.authix.ui.transfer.BackupScreen
+import top.yukonga.authix.ui.transfer.CameraScreen
+import top.yukonga.authix.ui.transfer.ExportQrScreen
+import top.yukonga.authix.ui.transfer.ImportScreen
+import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.blur.LayerBackdrop
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
+import top.yukonga.miuix.kmp.nav.core.NavDisplay
+import top.yukonga.miuix.kmp.nav.core.NavDisplayEffects
+import top.yukonga.miuix.kmp.nav.core.rememberNavSystemCornerRadius
+import top.yukonga.miuix.kmp.squircle.LocalSquircleEnabled
+import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.theme.ThemeController
+
+internal val LocalPageBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
+
+// A wide single-pane host still touches the screen edges. A pane inside it does not.
+internal fun usesScreenCorners(inMultiWindow: Boolean, window: IntSize, host: IntSize) =
+    !inMultiWindow && host == window
 
 @Composable
 fun AuthixApp(state: AuthixState, device: DeviceUnlock, transfers: TransferHost) {
