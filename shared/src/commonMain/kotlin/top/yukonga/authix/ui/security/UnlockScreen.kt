@@ -129,6 +129,8 @@ internal fun SecurityScreen(page: Page, state: AuthixState, device: DeviceUnlock
                     ArrowPreference(stringResource(if (mode.hasPassword) Res.string.change_password else Res.string.add_password),
                         summary = if (mode.hasPassword) null else stringResource(Res.string.add_password_hint),
                         onClick = { state.go(Page.PASSWORD) }, enabled = !state.busy)
+                    SwitchPreference(state.autoPrompt, state::changeAutoPrompt, stringResource(Res.string.auto_prompt),
+                        summary = stringResource(Res.string.auto_prompt_hint))
                     GlassDropdownPreference(
                         title = stringResource(Res.string.lock_delay), items = delayLabels.map { stringResource(it) },
                         selectedIndex = delays.indexOf(state.timeout), backdrop = scene,

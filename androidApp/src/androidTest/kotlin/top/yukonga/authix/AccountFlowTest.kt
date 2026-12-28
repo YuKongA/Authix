@@ -95,6 +95,19 @@ class AccountFlowTest {
             password.performTextInput("SampleTestPassword")
             compose.onNodeWithText(label(Res.string.unlock)).performClick()
             awaitText("AccountTest")
+            compose.onNodeWithContentDescription(label(Res.string.settings)).performClick()
+            awaitText(label(Res.string.auto_prompt))
+            compose.onNodeWithText(label(Res.string.auto_prompt)).performScrollTo().performClick()
+            compose.onNodeWithText(label(Res.string.lock_now)).performScrollTo().performClick()
+            awaitText(label(Res.string.unlock))
+            compose.runOnIdle { state.hide(); state.leave() }
+            compose.runOnIdle { state.resume() }
+            password.assertIsNotFocused()
+            compose.onNodeWithText(label(Res.string.unlock)).performClick()
+            password.assertIsFocused()
+            enter(label(Res.string.password_label), "SampleTestPassword")
+            compose.onNodeWithText(label(Res.string.unlock)).performClick()
+            awaitText("AccountTest")
         } finally {
             scope.cancel()
             dir.deleteRecursively()
