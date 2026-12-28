@@ -7,7 +7,11 @@ object OtpAuthUri {
     private const val PREFIX = "otpauth://totp/"
     private const val HEX = "0123456789ABCDEF"
 
-    fun parse(value: String): Otp {
+    internal class Parts(val label: String, val parameters: Map<String, String>)
+
+    // File importers may also have a separate username. Decode percent escapes and check
+    // duplicate parameters here, before applying the source-specific label rules.
+    internal fun parts(value: String): Parts {
         // Allow a fully escaped issuer (twice), account name and maximum-length secret.
         requireInput(value.length <= 20 * 1024, Reason.LINK_TOO_LONG)
         requireInput(value.startsWith(PREFIX, ignoreCase = true), Reason.UNSUPPORTED_LINK)
@@ -16,13 +20,18 @@ object OtpAuthUri {
         requireInput(query >= 0, Reason.LINK_MISSING_KEY)
         val path = value.substring(PREFIX.length, query)
         requireInput('/' !in path, Reason.INVALID_LINK_PATH)
-        val label = decode(path)
+        return Parts(decode(path), parameters(value, query + 1))
+    }
+
+    fun parse(value: String): Otp {
+        val parts = parts(value)
+        val label = parts.label
         val colon = label.indexOf(':')
         requireInput(colon != 0 && colon == label.lastIndexOf(':'), Reason.INVALID_LABEL_SEPARATOR)
         val prefix = if (colon < 0) null else label.substring(0, colon)
         val name = if (colon < 0) label else label.substring(colon + 1).trimStart(' ')
 
-        val params = parameters(value, query + 1)
+        val params = parts.parameters
         val issuer = params["issuer"] ?: prefix.orEmpty()
         requireInput(':' !in issuer, Reason.SERVICE_CONTAINS_COLON)
         requireInput(prefix == null || prefix == issuer, Reason.SERVICE_MISMATCH)
