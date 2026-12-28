@@ -6,8 +6,14 @@ plugins {
 kotlin { jvmToolchain(21) }
 
 val appName = "Authix"
-val appVersionCode = 1
 val appVersionName = "1.0.0"
+val appVersionCode = runCatching {
+    providers.exec {
+        workingDir(layout.settingsDirectory)
+        commandLine("git", "rev-list", "--count", "HEAD")
+        isIgnoreExitValue = true
+    }.standardOutput.asText.get().trim().toIntOrNull()
+}.getOrNull() ?: 1
 
 android {
     namespace = "top.yukonga.authix"
