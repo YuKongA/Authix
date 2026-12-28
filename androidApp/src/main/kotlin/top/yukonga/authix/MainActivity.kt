@@ -20,12 +20,20 @@ class MainActivity : FragmentActivity() {
     private val device = AndroidDeviceUnlock(this)
     private val systemUiActive get() = model.pickerGeneration == model.state.epoch || device.isPromptActive
 
+    private fun applyScreenshotPolicy(allow: Boolean) {
+        if (allow) {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(allow)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
-        enableEdgeToEdge()
         val state = model.state
+        applyScreenshotPolicy(state.allowScreenshots)
+        enableEdgeToEdge()
         val transfers = AndroidTransfers(this, model)
         setContent {
             // Observe window changes even when the app overrides the system theme.
@@ -35,7 +43,9 @@ class MainActivity : FragmentActivity() {
                 Appearance.DARK -> false
                 Appearance.SYSTEM -> !configuration.isNightModeActive
             }
+            val allowScreenshots = state.allowScreenshots
             SideEffect {
+                applyScreenshotPolicy(allowScreenshots)
                 WindowCompat.getInsetsController(window, window.decorView).apply {
                     isAppearanceLightStatusBars = light
                     isAppearanceLightNavigationBars = light

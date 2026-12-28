@@ -1,5 +1,17 @@
 package top.yukonga.authix.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalOverscrollFactory
@@ -18,10 +30,16 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp as lerpColor
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -31,8 +49,11 @@ import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -49,6 +70,7 @@ import top.yukonga.authix.ui.transfer.ResumeFile
 import top.yukonga.miuix.kmp.basic.*
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.glass.*
+import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
 import top.yukonga.miuix.kmp.preference.ArrowPreference
@@ -62,7 +84,9 @@ import kotlin.time.Clock
 @Composable
 internal fun AccountsScreen(state: AuthixState, transfers: TransferHost, add: ModalFocus, search: ModalFocus) {
     val interactive = state.display == AppDisplay.FOREGROUND
-    val hasRail = LocalHomeInsets.current?.rail != null
+    val home = LocalHomeInsets.current
+    val rail = home?.rail
+    val hasRail = rail != null
     val searching = search.visible
     val accounts = state.accounts
     val groups = remember(accounts) { accounts.map { it.group }.filter { it.isNotEmpty() }.distinct() }
@@ -76,6 +100,8 @@ internal fun AccountsScreen(state: AuthixState, transfers: TransferHost, add: Mo
     val searchAlpha = rememberGlassSearchBarAlpha(searching)
     val safe = safeInsets()
     val horizontal = safe.only(WindowInsetsSides.Horizontal)
+    val pageHorizontal = (if (rail == null) safe else safe.add(home)).only(WindowInsetsSides.Horizontal)
+    val searchTop = home?.searchTop ?: { 0.dp }
     val background = search.background().then(add.background())
     // A keyed list preserves its visible account when a notice is inserted before it.
     LaunchedEffect(state.onAccounts, state.error, state.progress, state.fileWaiting) {
@@ -83,113 +109,132 @@ internal fun AccountsScreen(state: AuthixState, transfers: TransferHost, add: Mo
             list.scrollToItem(0)
         }
     }
-    GlassPage(
-        title = stringResource(Res.string.account_title),
-        scrolled = list.canScrollBackward,
-        scroll = scroll,
-        modifier = background,
-        barModifier = Modifier.glassSearchBarTransition(searching, blur) { searchAlpha.value },
-        actions = {
-            if (accounts.isNotEmpty()) {
-                BarAction(MiuixIcons.Symbol.Search, stringResource(Res.string.account_search), Modifier.focusRequester(search.trigger)) {
-                    if (state.onAccounts) search.open()
-                }
-            }
-            if (accounts.size > 1) BarAction(MiuixIcons.Symbol.Sort1, stringResource(Res.string.account_reorder)) {
-                if (state.onAccounts) state.go(Page.REORDER)
-            }
-        },
-        tabs = { bars ->
-            if (interactive && groups.isNotEmpty()) {
-                val all = stringResource(Res.string.account_all)
-                // Prefix every user group on collision, including groups already named “Group: All”.
-                val labels = if (all in groups) {
-                    buildList(groups.size + 1) {
-                        add(all)
-                        for (name in groups) add(stringResource(Res.string.group_name, name))
+    Box(Modifier.fillMaxSize()) {
+        GlassPage(
+            title = stringResource(Res.string.account_title),
+            scrolled = list.canScrollBackward,
+            scroll = scroll,
+            modifier = Modifier.graphicsLayer { alpha = searchAlpha.value }.then(background),
+            barModifier = Modifier.glassSearchBarTransition(searching, blur) { 1f },
+            actions = {
+                if (accounts.isNotEmpty()) {
+                    BarAction(MiuixIcons.Symbol.Search, stringResource(Res.string.account_search), Modifier.focusRequester(search.trigger)) {
+                        if (state.onAccounts) search.open()
                     }
-                } else remember(groups, all) { listOf(all) + groups }
-                // GlassScrollableTabRow owns its horizontalScroll and has no effect parameter.
-                CompositionLocalProvider(LocalOverscrollFactory provides null) {
-                    GlassScrollableTabRow(
-                        tabs = labels, selectedIndex = selected, backdrop = bars,
-                        onSelect = { state.selectGroup(groups.getOrNull(it - 1)); list.requestScrollToItem(0) },
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).overScrollHorizontal(),
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                    )
                 }
-            }
-        },
-        floating = { bars ->
-            if (hasRail && !searching) {
-                AddAccountButton(add, bars, Modifier.windowInsetsPadding(horizontal).padding(end = 8.dp, bottom = 12.dp)) {
-                    if (interactive && state.onAccounts && !state.busy) add.open()
-                }
-            }
-        },
-    ) { padding ->
-        if (!interactive && accounts.isNotEmpty()) {
-            Box(Modifier.fillMaxSize().padding(padding), Alignment.Center) {
-                Image(painterResource(Res.drawable.mark), null, Modifier.size(88.dp))
-            }
-        } else {
-            CodeList(filtered, state, list, padding, Modifier.pageScroll(scroll),
-                active = interactive && !searching && state.onAccounts, header = {
-                    if (state.fileWaiting) ResumeFile(state)
-                    if (state.progress != null) MigrationProgress(state, transfers)
-                    if (state.onAccounts) ErrorText(state.error)
-                })
-        }
-    }
-    if (!interactive) return
-    AddAccountSheet(add, state, transfers)
-    // The library owns the search text. Do not put account names or searches in saved state.
-    CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
-        val results = rememberLazyListState()
-        val resultBounce = remember { mutableFloatStateOf(0f) }
-        val top = safe.only(WindowInsetsSides.Top)
-        GlassSearchOverlay(
-            expanded = searching,
-            onDismissRequest = search::dismiss,
-            label = stringResource(if (group == null) Res.string.account_search_hint else Res.string.account_search_group_hint),
-            topInsets = top, horizontalInsetsModifier = Modifier.windowInsetsPadding(horizontal),
-            blurEnabled = blur,
-            scrollOffset = {
-                when {
-                    results.layoutInfo.totalItemsCount == 0 -> 0f
-                    results.firstVisibleItemIndex > 0 -> Float.MAX_VALUE
-                    else -> (results.firstVisibleItemScrollOffset - resultBounce.floatValue).coerceAtLeast(0f)
+                if (accounts.size > 1) BarAction(MiuixIcons.Symbol.Sort1, stringResource(Res.string.account_reorder)) {
+                    if (state.onAccounts) state.go(Page.REORDER)
                 }
             },
-        ) { query ->
-            // rc06 keeps the result slot composed until the exit animation has finished.
-            DisposableEffect(search) {
-                onDispose { search.finishExit(returnFocus = !search.visible && state.onAccounts) }
+            tabs = { bars ->
+                if (interactive && groups.isNotEmpty()) {
+                    val all = stringResource(Res.string.account_all)
+                    // Prefix every user group on collision, including groups already named “Group: All”.
+                    val labels = if (all in groups) {
+                        buildList(groups.size + 1) {
+                            add(all)
+                            for (name in groups) add(stringResource(Res.string.group_name, name))
+                        }
+                    } else remember(groups, all) { listOf(all) + groups }
+                    // GlassScrollableTabRow owns its horizontalScroll and has no effect parameter.
+                    CompositionLocalProvider(LocalOverscrollFactory provides null) {
+                        GlassScrollableTabRow(
+                            tabs = labels, selectedIndex = selected, backdrop = bars,
+                            onSelect = { state.selectGroup(groups.getOrNull(it - 1)); list.requestScrollToItem(0) },
+                            modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 12.dp).overScrollHorizontal(),
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                        )
+                    }
+                }
+            },
+            floating = { bars ->
+                if (hasRail) {
+                    AddAccountButton(add, bars, Modifier.windowInsetsPadding(horizontal).padding(end = 8.dp, bottom = 12.dp)) {
+                        if (interactive && state.onAccounts && !state.busy) add.open()
+                    }
+                }
+            },
+        ) { padding ->
+            if (!interactive && accounts.isNotEmpty()) {
+                Box(Modifier.fillMaxSize().padding(padding), Alignment.Center) {
+                    Image(painterResource(Res.drawable.mark), null, Modifier.size(88.dp))
+                }
+            } else {
+                CodeList(filtered, state, list, padding, Modifier.pageScroll(scroll),
+                    active = interactive && !searching && state.onAccounts,
+                    extraTop = if (groups.isNotEmpty()) 0.dp else 12.dp,
+                    header = {
+                        if (state.fileWaiting) ResumeFile(state)
+                        if (state.progress != null) MigrationProgress(state, transfers)
+                        if (state.onAccounts) ErrorBanner(state.error) { state.error = null }
+                    })
             }
-            val term = query.trim()
-            val matches = remember(filtered, term) {
-                if (term.isEmpty()) emptyList() else filtered.filter { it.matches(term, null) }
-            }
-            LaunchedEffect(term) { results.scrollToItem(0) }
-            val padding = PaddingValues(
-                top = top.asPaddingValues().calculateTopPadding() + GlassSearchOverlayDefaults.BarHeight +
-                    GlassSearchOverlayDefaults.VerticalPadding * 2,
-                bottom = safe.asPaddingValues().calculateBottomPadding(),
-            )
-            Box(Modifier.fillMaxSize().windowInsetsPadding(horizontal), Alignment.TopCenter) {
-                CodeList(matches, state, results, padding,
-                    modifier = Modifier.overScrollVertical(onOffsetChanged = { resultBounce.floatValue = it }),
-                    active = searching && state.onAccounts,
-                ) {
-                    if (term.isNotEmpty()) {
-                        Text(stringResource(Res.string.account_no_matches), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                            style = MiuixTheme.textStyles.subtitle, fontWeight = FontWeight.Medium)
-                        if (group == null) Hint(stringResource(Res.string.account_search_retry))
-                        else TextButton(stringResource(Res.string.account_search_all), {
-                            state.selectGroup(null)
-                            list.requestScrollToItem(0)
-                            results.requestScrollToItem(0)
-                        })
+        }
+        if (interactive) {
+            AddAccountSheet(add, state, transfers)
+            // The library owns the search text. Do not put account names or searches in saved state.
+            CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
+                val results = rememberLazyListState()
+                val resultBounce = remember { mutableFloatStateOf(0f) }
+                val hasSearchContent = remember { mutableStateOf(false) }
+                val top = safe.only(WindowInsetsSides.Top)
+                val bottom = (if (home == null) safe else safe.union(home)).only(WindowInsetsSides.Bottom)
+                val searchResultExtraTop = 12.dp
+                val searchBarSpace = GlassSearchOverlayDefaults.BarHeight + GlassSearchOverlayDefaults.VerticalPadding * 2
+                GlassSearchOverlay(
+                    expanded = searching,
+                    onDismissRequest = search::dismiss,
+                    scrollMaterialThreshold = GlassSearchOverlayDefaults.VerticalPadding + searchResultExtraTop,
+                    label = stringResource(if (group == null) Res.string.account_search_hint else Res.string.account_search_group_hint),
+                    topInsets = top,
+                    searchTopPadding = searchTop,
+                    horizontalInsetsModifier = Modifier.windowInsetsPadding(pageHorizontal),
+                    blurEnabled = blur,
+                    scrollOffset = {
+                        when {
+                            !hasSearchContent.value || results.layoutInfo.totalItemsCount == 0 -> 0f
+                            results.firstVisibleItemIndex > 0 -> Float.MAX_VALUE
+                            else -> (results.firstVisibleItemScrollOffset - resultBounce.floatValue).coerceAtLeast(0f)
+                        }
+                    },
+                ) { query ->
+                    // rc06 keeps the result slot composed until the exit animation has finished.
+                    DisposableEffect(search) {
+                        onDispose { search.finishExit(returnFocus = !search.visible && state.onAccounts) }
+                    }
+                    val term = query.trim()
+                    val matches = remember(filtered, term) {
+                        if (term.isEmpty()) emptyList() else filtered.filter { it.matches(term, null) }
+                    }
+                    SideEffect { hasSearchContent.value = matches.isNotEmpty() }
+                    LaunchedEffect(term) { results.scrollToItem(0) }
+                    val safeTopPadding = top.asPaddingValues()
+                    val resultBottomPadding = bottom.asPaddingValues()
+                    val padding = remember(safeTopPadding, resultBottomPadding, searchTop, searchBarSpace) {
+                        object : PaddingValues {
+                            override fun calculateLeftPadding(layoutDirection: LayoutDirection) = 0.dp
+                            override fun calculateRightPadding(layoutDirection: LayoutDirection) = 0.dp
+                            override fun calculateTopPadding() = safeTopPadding.calculateTopPadding() + searchTop() + searchBarSpace
+                            override fun calculateBottomPadding() = resultBottomPadding.calculateBottomPadding()
+                        }
+                    }
+                    Box(Modifier.fillMaxSize().windowInsetsPadding(pageHorizontal), Alignment.TopCenter) {
+                        CodeList(matches, state, results, padding,
+                            modifier = Modifier.overScrollVertical(onOffsetChanged = { resultBounce.floatValue = it }),
+                            active = searching && state.onAccounts,
+                            extraTop = searchResultExtraTop,
+                        ) {
+                            if (term.isNotEmpty()) {
+                                Text(stringResource(Res.string.account_no_matches), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                                    style = MiuixTheme.textStyles.subtitle, fontWeight = FontWeight.Medium)
+                                if (group == null) Hint(stringResource(Res.string.account_search_retry))
+                                else TextButton(stringResource(Res.string.account_search_all), {
+                                    state.selectGroup(null)
+                                    list.requestScrollToItem(0)
+                                    results.requestScrollToItem(0)
+                                })
+                            }
+                        }
                     }
                 }
             }
@@ -198,12 +243,32 @@ internal fun AccountsScreen(state: AuthixState, transfers: TransferHost, add: Mo
 }
 
 @Composable
+internal fun AddAccountBarAction(focus: ModalFocus, backdrop: LayerBackdrop?, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val showFocusRing = focused && LocalInputModeManager.current.inputMode == InputMode.Keyboard
+    GlassIconButton(
+        onClick = onClick,
+        backdrop = backdrop,
+        size = GlassNavigationBarDefaults.Height,
+        material = GlassNavigationBarDefaults.material(),
+        stroke = GlassNavigationBarDefaults.stroke(),
+        shadow = GlassShadows.Float,
+        modifier = Modifier.focusRequester(focus.trigger).onFocusChanged { focused = it.isFocused }
+            .then(if (showFocusRing) Modifier.border(2.dp, MiuixTheme.colorScheme.onSurface, CircleShape) else Modifier),
+    ) {
+        Symbol(MiuixIcons.Symbol.Add, stringResource(Res.string.account_add), Modifier.size(28.dp), tint = MiuixTheme.colorScheme.onSurface)
+    }
+}
+
+@Composable
 internal fun AddAccountButton(focus: ModalFocus, backdrop: LayerBackdrop?, modifier: Modifier = Modifier, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
+    val showFocusRing = focused && LocalInputModeManager.current.inputMode == InputMode.Keyboard
     GlassFloatingActionButton(
-        onClick = onClick, backdrop = backdrop,
+        onClick = onClick,
+        backdrop = backdrop,
         modifier = modifier.focusRequester(focus.trigger).onFocusChanged { focused = it.isFocused }
-            .then(if (focused) Modifier.border(2.dp, MiuixTheme.colorScheme.onSurface, CircleShape) else Modifier),
+            .then(if (showFocusRing) Modifier.border(2.dp, MiuixTheme.colorScheme.onSurface, CircleShape) else Modifier),
     ) {
         Symbol(MiuixIcons.Symbol.Add, stringResource(Res.string.account_add), Modifier.size(26.dp), tint = MiuixTheme.colorScheme.onPrimary)
     }
@@ -229,16 +294,16 @@ private fun AddAccountSheet(focus: ModalFocus, state: AuthixState, host: Transfe
         val bottom = safeInsets().only(WindowInsetsSides.Bottom)
         focus.Panel(Modifier.windowInsetsPadding(bottom), scroll, onOffsetChanged = { bounce.floatValue = it }) {
             GlassCard(Modifier.fillMaxWidth().padding(padding).padding(bottom = 12.dp)) {
-                ArrowPreference(stringResource(Res.string.scan_qr), summary = stringResource(Res.string.account_scan_hint),
+                ArrowPreference(stringResource(Res.string.scan_qr),
                     modifier = Modifier.focusRequester(focus.first), enabled = focus.visible,
                     startAction = { SheetIcon(MiuixIcons.Symbol.Scan) }, onClick = { choose(host::requestCamera) })
                 ArrowPreference(stringResource(Res.string.account_scan_image), enabled = focus.visible,
-                    startAction = { SheetIcon(MiuixIcons.Symbol.Image) }, onClick = { choose(host::chooseImage) })
+                    startAction = { SheetIcon(MiuixIcons.Symbol.Image, size = 22.dp, weight = 360f) }, onClick = { choose(host::chooseImage) })
                 ArrowPreference(stringResource(Res.string.account_manual), enabled = focus.visible,
                     modifier = if (state.progress != null) Modifier.focusRequester(focus.last) else Modifier,
                     startAction = { SheetIcon(MiuixIcons.Symbol.Edit) }, onClick = { choose { state.edit(null) } })
                 ArrowPreference(stringResource(Res.string.import_backup), enabled = focus.visible && state.progress == null,
-                    startAction = { SheetIcon(MiuixIcons.Symbol.Import) }, onClick = { choose(host::openBackup) })
+                    startAction = { SheetIcon(MiuixIcons.Symbol.Backup) }, onClick = { choose(host::openBackup) })
                 ArrowPreference(stringResource(Res.string.account_file_import), enabled = focus.visible && state.progress == null,
                     modifier = if (state.progress == null) Modifier.focusRequester(focus.last) else Modifier,
                     startAction = { SheetIcon(MiuixIcons.Symbol.Import) }, onClick = { choose(host::openAccounts) })
@@ -248,18 +313,29 @@ private fun AddAccountSheet(focus: ModalFocus, state: AuthixState, host: Transfe
 }
 
 @Composable
-private fun SheetIcon(icon: VariableSymbol) {
-    Symbol(icon, null, Modifier.padding(end = 14.dp).size(24.dp), tint = MiuixTheme.colorScheme.primary)
+private fun SheetIcon(icon: VariableSymbol, size: Dp = 24.dp, weight: Float = icon.defaultWeight) {
+    // BasicComponent already inserts 8.dp after startAction.
+    Box(Modifier.padding(end = 6.dp).size(24.dp), Alignment.Center) {
+        Symbol(icon, null, Modifier.size(size), weight = weight, tint = MiuixTheme.colorScheme.primary)
+    }
 }
 
 @Composable
 private fun MigrationProgress(state: AuthixState, transfers: TransferHost) {
     val batch = state.progress ?: return
-    Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
-        Text(stringResource(Res.string.account_migration_progress, batch.received, batch.total), fontWeight = FontWeight.Medium)
-        Hint(stringResource(Res.string.account_migration_hint))
-        Row(Modifier.padding(top = 10.dp).overScrollHorizontal()
-            .horizontalScroll(rememberScrollState(), overscrollEffect = null), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    NoticeCard(
+        tone = NoticeTone.INFO,
+        title = stringResource(Res.string.account_migration_progress, batch.received, batch.total),
+        body = stringResource(Res.string.account_migration_hint),
+    ) {
+        LinearProgressIndicator(
+            progress = { batch.received.toFloat() / batch.total.coerceAtLeast(1) },
+            modifier = Modifier.padding(top = 4.dp, bottom = 6.dp),
+        )
+        Row(
+            Modifier.overScrollHorizontal().horizontalScroll(rememberScrollState(), overscrollEffect = null),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             TextButton(stringResource(Res.string.scan_qr), transfers::requestCamera, colors = ButtonDefaults.textButtonColorsPrimary())
             TextButton(stringResource(Res.string.account_choose_image), transfers::chooseImage)
             TextButton(stringResource(Res.string.account_cancel_transfer), state::cancelBatch)
@@ -275,6 +351,7 @@ private fun CodeList(
     padding: PaddingValues,
     modifier: Modifier = Modifier,
     active: Boolean,
+    extraTop: Dp = 12.dp,
     header: (@Composable () -> Unit)? = null,
     emptyContent: @Composable () -> Unit = {
         Box(Modifier.size(84.dp).background(MiuixTheme.colorScheme.primary.copy(alpha = .1f), CircleShape), Alignment.Center) {
@@ -294,14 +371,20 @@ private fun CodeList(
     }
     val copyCode = stringResource(Res.string.account_copy)
     val manage = stringResource(Res.string.account_manage)
+    val extraBottom = if (header != null && LocalHomeInsets.current?.rail != null) 108.dp else 16.dp
+    val contentPadding = remember(padding, extraTop, extraBottom) {
+        object : PaddingValues {
+            override fun calculateLeftPadding(layoutDirection: LayoutDirection) = 12.dp
+            override fun calculateRightPadding(layoutDirection: LayoutDirection) = 12.dp
+            override fun calculateTopPadding() = padding.calculateTopPadding() + extraTop
+            override fun calculateBottomPadding() = padding.calculateBottomPadding() + extraBottom
+        }
+    }
     LazyColumn(
-        modifier.widthIn(max = 660.dp).fillMaxSize().consumeWindowInsets(padding), state = list,
+        modifier.widthIn(max = 720.dp).fillMaxSize().consumeWindowInsets(padding), state = list,
         overscrollEffect = null,
         verticalArrangement = Arrangement.spacedBy(12.dp),
-        contentPadding = PaddingValues(
-            start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 4.dp,
-            bottom = padding.calculateBottomPadding() + if (header != null && LocalHomeInsets.current?.rail != null) 108.dp else 16.dp,
-        ),
+        contentPadding = contentPadding,
     ) {
         if (header != null && (state.fileWaiting || state.progress != null || state.error != null)) {
             item { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { header() } }
@@ -317,55 +400,273 @@ private fun CodeList(
             Card(modifier = Modifier.fillMaxWidth().semantics {
                 onClick(label = copyCode, action = null)
                 onLongClick(label = manage, action = null)
-            }, insideMargin = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
+            }, insideMargin = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
                 onClick = { if (active) state.copy(account) },
                 onLongPress = { if (active) state.edit(account.id) }, showIndication = true) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(otp.issuer.ifEmpty { otp.name }, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (otp.issuer.isNotEmpty()) Text(otp.name, style = MiuixTheme.textStyles.footnote1,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 46.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            otp.issuer.ifEmpty { otp.name },
+                            style = MiuixTheme.textStyles.body1,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (otp.issuer.isNotEmpty()) Text(
+                            otp.name,
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
-                    IconButton({ if (active) state.edit(account.id) }, Modifier.size(48.dp)) {
-                        Symbol(MiuixIcons.Symbol.More, manage, Modifier.size(24.dp), tint = MiuixTheme.colorScheme.onSurface)
-                    }
+                    CodeBadge(otp, tick, active, showNext = state.showNextCode)
                 }
-                CodeLine(otp, tick)
             }
         }
     }
 }
 
 @Composable
-private fun CodeLine(otp: Otp, tick: State<Long>) {
+private fun CodeBadge(otp: Otp, tick: State<Long>, active: Boolean, showNext: Boolean) {
     val now = tick.value
     val window = now / 1000 / otp.period
-    var code by remember(otp, window) { mutableStateOf("") }
-    LaunchedEffect(otp, window) {
-        code = withContext(Dispatchers.Default) { otp.codeAt(now) }.chunked(otp.digits / 2).joinToString(" ")
-    }
     val left = otp.remainingSeconds(now)
-    val color = if (left <= 5) MiuixTheme.colorScheme.error else MiuixTheme.colorScheme.primary
-    val compact = otp.period <= 99
-    val remaining = remainingLabel(left, compact)
-    val timerStyle = MiuixTheme.textStyles.footnote1.copy(fontFeatureSettings = "tnum")
-    Row(Modifier.fillMaxWidth().heightIn(min = 54.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(code, Modifier.weight(1f), color = color, maxLines = 1, letterSpacing = 1.8.sp,
-            fontWeight = FontWeight.SemiBold, style = MiuixTheme.textStyles.title1.copy(fontFeatureSettings = "tnum"),
-            autoSize = TextAutoSize.StepBased(14.sp, 34.sp))
-        Box(Modifier.size(48.dp).clearAndSetSemantics {
-            if (compact) contentDescription = remaining
-        }, Alignment.Center) {
-            Canvas(Modifier.size(36.dp)) {
-                val stroke = Stroke(3.dp.toPx(), cap = StrokeCap.Round)
-                drawCircle(color.copy(alpha = .15f), style = stroke)
-                drawArc(color, -90f, 360f * left / otp.period, false, style = stroke)
-            }
-            if (compact) Text(left.toString(), color = color, style = timerStyle, maxLines = 1,
-                autoSize = TextAutoSize.StepBased(12.sp, 13.sp))
+    val wantPreview = showNext && left <= 10
+    var currentCode by remember(otp) { mutableStateOf("") }
+    var outgoingCode by remember(otp) { mutableStateOf("") }
+    var promoted by remember(otp) { mutableStateOf(false) }
+    var nextCode by remember(otp) { mutableStateOf("") }
+    var nextWindow by remember(otp) { mutableLongStateOf(-1L) }
+    val swap = remember(otp) { Animatable(1f) }
+    val preview = remember(otp) { Animatable(0f) }
+
+    LaunchedEffect(otp, window, wantPreview) {
+        if (wantPreview && nextWindow != window + 1) {
+            val nextMillis = (window + 1) * otp.period * 1000L
+            nextCode = withContext(Dispatchers.Default) { otp.codeAt(nextMillis) }
+                .chunked(otp.digits / 2).joinToString(" ")
+            nextWindow = window + 1
         }
     }
-    if (!compact) Text(remaining, color = color, style = timerStyle)
+
+    val previewVisible = wantPreview && nextWindow == window + 1 && nextCode.isNotEmpty()
+
+    LaunchedEffect(otp, window) {
+        val fromPreview = preview.value > 0.01f && nextWindow == window && nextCode.isNotEmpty()
+        val fresh = if (nextWindow == window && nextCode.isNotEmpty()) {
+            nextCode
+        } else {
+            withContext(Dispatchers.Default) { otp.codeAt(now) }
+                .chunked(otp.digits / 2).joinToString(" ")
+        }
+        if (currentCode.isEmpty()) {
+            currentCode = fresh
+            outgoingCode = ""
+            promoted = false
+            swap.snapTo(1f)
+        } else if (fresh != currentCode) {
+            outgoingCode = currentCode
+            currentCode = fresh
+            promoted = fromPreview
+            if (fromPreview) {
+                preview.snapTo(0f)
+                nextCode = ""
+                nextWindow = -1L
+            }
+            swap.snapTo(0f)
+            swap.animateTo(1f, tween(if (fromPreview) 360 else 280, easing = FastOutSlowInEasing))
+            outgoingCode = ""
+            promoted = false
+        }
+    }
+
+    LaunchedEffect(previewVisible) {
+        if (previewVisible) {
+            preview.animateTo(1f, tween(300, easing = FastOutSlowInEasing))
+        } else if (!wantPreview && nextWindow != window) {
+            preview.animateTo(0f, tween(260, easing = FastOutSlowInEasing))
+        }
+    }
+
+    val compact = otp.period <= 99
+    val progress = remember(otp) { Animatable(left.toFloat() / otp.period) }
+    var lastWindow by remember(otp) { mutableLongStateOf(window) }
+    var wasActive by remember(otp) { mutableStateOf(false) }
+    LaunchedEffect(active, otp.period, window, if (compact) 0 else left) {
+        val periodMillis = otp.period * 1000L
+        val windowStart = window * periodMillis
+        val current = Clock.System.now().toEpochMilliseconds().coerceAtLeast(windowStart)
+        val remaining = (windowStart + periodMillis - current).coerceIn(0L, periodMillis)
+        val rollover = active && wasActive && window != lastWindow && remaining > periodMillis - 2000L
+        lastWindow = window
+        wasActive = active
+        if (!active || remaining <= 0L) {
+            progress.snapTo(remaining.toFloat() / periodMillis)
+            return@LaunchedEffect
+        }
+        if (rollover) {
+            val refillMs = 320L.coerceAtMost(remaining)
+            val refillTarget = ((remaining - refillMs).toFloat() / periodMillis).coerceAtLeast(0f)
+            progress.animateTo(
+                targetValue = refillTarget,
+                animationSpec = tween(durationMillis = refillMs.toInt(), easing = FastOutSlowInEasing),
+            )
+        } else {
+            progress.snapTo(remaining.toFloat() / periodMillis)
+        }
+        val after = (windowStart + periodMillis - Clock.System.now().toEpochMilliseconds()).coerceIn(0L, periodMillis)
+        if (after <= 0L) return@LaunchedEffect
+        if (compact) {
+            progress.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(durationMillis = after.toInt(), easing = LinearEasing),
+            )
+        } else {
+            val nowMs = Clock.System.now().toEpochMilliseconds().coerceAtLeast(windowStart)
+            val stepMillis = (1000L - nowMs.mod(1000L)).coerceAtMost(after)
+            val target = ((after - stepMillis).toFloat() / periodMillis).coerceAtLeast(0f)
+            progress.animateTo(
+                targetValue = target,
+                animationSpec = tween(durationMillis = stepMillis.toInt(), easing = LinearEasing),
+            )
+        }
+    }
+    val primaryColor = MiuixTheme.colorScheme.primary
+    val errorColor = MiuixTheme.colorScheme.error
+    val mutedColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
+    val color by animateColorAsState(
+        targetValue = if (left <= 5) errorColor else primaryColor,
+        animationSpec = tween(300),
+        label = "otpColor",
+    )
+    val remaining = remainingLabel(left, compact)
+    val codeStyle = MiuixTheme.textStyles.title2.copy(
+        fontSize = if (otp.digits > 6) 21.sp else 26.sp,
+        lineHeight = if (otp.digits > 6) 26.sp else 31.sp,
+        fontFeatureSettings = "tnum",
+    )
+    val codeLetterSpacing = if (otp.digits > 6) 0.6.sp else 1.sp
+    val nextScale = if (otp.digits > 6) 0.62f else 0.56f
+    val rightCenter = TransformOrigin(1f, 0.5f)
+    val timerStyle = MiuixTheme.textStyles.footnote2.copy(fontFeatureSettings = "tnum")
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Column(horizontalAlignment = Alignment.End) {
+            Box(
+                modifier = Modifier.height(46.dp).clipToBounds(),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                if (outgoingCode.isNotEmpty()) {
+                    Text(
+                        outgoingCode,
+                        modifier = Modifier.clearAndSetSemantics { }.graphicsLayer {
+                            val s = swap.value
+                            val scale = if (promoted) lerp(0.78f, 0.68f, s) else 1f
+                            transformOrigin = rightCenter
+                            scaleX = scale
+                            scaleY = scale
+                            translationY = if (promoted) lerp(-8.5.dp.toPx(), -20.dp.toPx(), s) else lerp(0f, -12.dp.toPx(), s)
+                            alpha = (1f - s * 1.45f).coerceIn(0f, 1f)
+                        },
+                        color = if (promoted) errorColor else color,
+                        maxLines = 1,
+                        softWrap = false,
+                        letterSpacing = codeLetterSpacing,
+                        fontWeight = FontWeight.SemiBold,
+                        style = codeStyle,
+                    )
+                }
+                Text(
+                    currentCode,
+                    modifier = Modifier.graphicsLayer {
+                        val p = preview.value
+                        val s = swap.value
+                        val restedScale = lerp(1f, 0.78f, p)
+                        val restedY = lerp(0f, -8.5.dp.toPx(), p)
+                        val scale = if (promoted) lerp(nextScale, restedScale, s) else restedScale
+                        transformOrigin = rightCenter
+                        scaleX = scale
+                        scaleY = scale
+                        translationY = if (promoted) lerp(11.5.dp.toPx(), restedY, s) else lerp(12.dp.toPx(), restedY, s)
+                        alpha = if (promoted || outgoingCode.isEmpty()) 1f else ((s - 0.15f) / 0.85f).coerceIn(0f, 1f)
+                    },
+                    color = if (promoted) lerpColor(mutedColor, primaryColor, swap.value) else color,
+                    maxLines = 1,
+                    softWrap = false,
+                    letterSpacing = codeLetterSpacing,
+                    fontWeight = FontWeight.SemiBold,
+                    style = codeStyle,
+                )
+                if (nextCode.isNotEmpty() && (previewVisible || preview.value > 0.001f)) {
+                    val nextDescription = stringResource(Res.string.next_code_description, nextCode)
+                    Text(
+                        nextCode,
+                        modifier = (if (previewVisible) {
+                            Modifier.semantics { contentDescription = nextDescription }
+                        } else {
+                            Modifier.clearAndSetSemantics { }
+                        }).graphicsLayer {
+                            val p = preview.value
+                            val scale = lerp(nextScale * 0.9f, nextScale, p)
+                            transformOrigin = rightCenter
+                            scaleX = scale
+                            scaleY = scale
+                            translationY = lerp(20.dp.toPx(), 11.5.dp.toPx(), p)
+                            alpha = p
+                        },
+                        color = mutedColor,
+                        maxLines = 1,
+                        softWrap = false,
+                        letterSpacing = codeLetterSpacing,
+                        fontWeight = FontWeight.Medium,
+                        style = codeStyle,
+                    )
+                }
+            }
+            if (!compact) Text(remaining, color = color, style = timerStyle, maxLines = 1)
+        }
+        Box(Modifier.size(26.dp).clearAndSetSemantics {
+            if (compact) contentDescription = remaining
+        }, Alignment.Center) {
+            Canvas(Modifier.size(24.dp)) {
+                val stroke = Stroke(2.2.dp.toPx(), cap = StrokeCap.Round)
+                drawCircle(color.copy(alpha = .14f), style = stroke)
+                val sweep = 360f * progress.value
+                if (sweep > 0f) drawArc(color, -90f, sweep, false, style = stroke)
+            }
+            if (compact) {
+                AnimatedContent(
+                    targetState = left,
+                    contentAlignment = Alignment.Center,
+                    transitionSpec = {
+                        if (targetState > initialState) {
+                            (fadeIn(tween(240)) + scaleIn(tween(240, easing = FastOutSlowInEasing), initialScale = 0.8f)) togetherWith
+                                (fadeOut(tween(160)) + scaleOut(tween(160), targetScale = 0.8f))
+                        } else {
+                            fadeIn(tween(140)) togetherWith fadeOut(tween(120))
+                        }.using(SizeTransform(clip = false))
+                    },
+                    label = "otpTimer",
+                ) { targetLeft ->
+                    Text(
+                        targetLeft.toString(),
+                        color = color,
+                        style = timerStyle,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        autoSize = TextAutoSize.StepBased(9.sp, 11.sp),
+                    )
+                }
+            }
+        }
+    }
 }
 
 internal data class RemainingTime(val days: Int?, val hours: Int?, val minutes: Int?, val seconds: Int)

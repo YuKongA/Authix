@@ -26,6 +26,7 @@ import top.yukonga.authix.transfer.plain.AccountFiles
 import top.yukonga.authix.transfer.plain.AccountFormat
 import top.yukonga.authix.transfer.plain.FileIssue
 import top.yukonga.authix.vault.VaultFile
+import top.yukonga.authix.crypto.Algorithm
 import top.yukonga.authix.crypto.Crypto
 import top.yukonga.authix.vault.DeviceKey
 import top.yukonga.authix.vault.VaultAccess
@@ -47,6 +48,9 @@ class BackupStateTest {
         override var blur = true
         override var smoothCorners = true
         override var crossAxisInterception = true
+        override var allowScreenshots = false
+        override var showEditSecret = false
+        override var showNextCode = false
     }
     private class TestFile : VaultFile {
         var contents: ByteArray? = null
@@ -70,8 +74,8 @@ class BackupStateTest {
         settle()
         state.selectTab(HomeTab.SETTINGS)
         state.windowFocusChanged(focused = false, systemUi = false)
-        assertEquals(AppDisplay.HIDDEN, state.display)
-        assertFalse(state.visible)
+        assertEquals(AppDisplay.FOREGROUND, state.display)
+        assertTrue(state.visible)
         state.windowFocusChanged(focused = true, systemUi = false)
         assertEquals(AppDisplay.FOREGROUND, state.display)
         state.windowFocusChanged(focused = false, systemUi = true)
@@ -126,9 +130,9 @@ class BackupStateTest {
         val reopened = controller()
         reopened.resume()
         reopened.start()
-        reopened.windowFocusChanged(focused = false, systemUi = false)
+        reopened.windowFocusChanged(focused = false, systemUi = true)
         settle()
-        assertEquals(AppDisplay.HIDDEN, reopened.display)
+        assertEquals(AppDisplay.SYSTEM_OVERLAY, reopened.display)
         assertEquals(Page.LOCKED, reopened.page)
         reopened.windowFocusChanged(focused = true, systemUi = false)
         settle()
@@ -624,5 +628,48 @@ class BackupStateTest {
         assertEquals(input.map { it.id }, cold.map { it.id })
         assertEquals(listOf("work", "personal"), cold.map { it.group })
         cold.forEach { assertContentEquals(byteArrayOf(1, 2), it.otp.secret) }
+    }
+
+    @Test fun screenshotAndNextCodePreferencesPersist() = runTest {
+        val state = AuthixState(this, VaultStore(TestFile()), { 0L }, preferences, autoKey) { error("Unexpected copy") }
+        suspend fun settle() { coroutineContext[Job]!!.children.toList().joinAll() }
+        assertFalse(state.allowScreenshots)
+        assertFalse(state.showEditSecret)
+        assertFalse(state.showNextCode)
+        state.changeAllowScreenshots(true)
+        state.changeShowEditSecret(true)
+        state.changeShowNextCode(true)
+        assertTrue(state.allowScreenshots)
+        assertTrue(preferences.allowScreenshots)
+        assertTrue(state.showEditSecret)
+        assertTrue(preferences.showEditSecret)
+        assertTrue(state.showNextCode)
+        assertTrue(preferences.showNextCode)
+
+        state.resume()
+        state.start()
+        settle()
+        state.setup(VaultAccess.Password(password))
+        settle()
+        val account = Account.manual(null, "Example", "alice", "JBSWY3DPEHPK3PXP", "", Algorithm.SHA1, 6, "30")
+        state.update(listOf(account))
+        settle()
+        state.edit(account.id)
+        assertEquals("JBSWY3DPEHPK3PXP", state.draft?.secret?.text?.toString())
+        assertTrue(state.draft?.revealSecret == true)
+        state.back()
+
+        state.changeAllowScreenshots(false)
+        state.changeShowEditSecret(false)
+        state.changeShowNextCode(false)
+        assertFalse(state.allowScreenshots)
+        assertFalse(preferences.allowScreenshots)
+        assertFalse(state.showEditSecret)
+        assertFalse(preferences.showEditSecret)
+        assertFalse(state.showNextCode)
+        assertFalse(preferences.showNextCode)
+        state.edit(account.id)
+        assertEquals("", state.draft?.secret?.text?.toString())
+        assertFalse(state.draft?.revealSecret == true)
     }
 }

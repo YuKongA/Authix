@@ -24,6 +24,18 @@ internal class AndroidPreferences(context: Context) : Preferences {
         get() = values.getBoolean("crossAxisInterception", true)
         set(value) { values.edit { putBoolean("crossAxisInterception", value) } }
 
+    override var allowScreenshots: Boolean
+        get() = values.getBoolean("allowScreenshots", false)
+        set(value) { values.edit { putBoolean("allowScreenshots", value) } }
+
+    override var showEditSecret: Boolean
+        get() = values.getBoolean("showEditSecret", false)
+        set(value) { values.edit { putBoolean("showEditSecret", value) } }
+
+    override var showNextCode: Boolean
+        get() = values.getBoolean("showNextCode", false)
+        set(value) { values.edit { putBoolean("showNextCode", value) } }
+
     override var autoPrompt: Boolean
         get() = values.getBoolean("autoPrompt", true)
         set(value) { values.edit { putBoolean("autoPrompt", value) } }

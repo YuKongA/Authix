@@ -7,6 +7,9 @@ interface Preferences {
     var blur: Boolean
     var smoothCorners: Boolean
     var crossAxisInterception: Boolean
+    var allowScreenshots: Boolean
+    var showEditSecret: Boolean
+    var showNextCode: Boolean
     var autoPrompt: Boolean
     var lockDelay: Long
 }

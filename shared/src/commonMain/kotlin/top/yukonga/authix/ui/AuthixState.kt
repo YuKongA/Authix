@@ -86,6 +86,12 @@ class AuthixState(
         private set
     internal var crossAxisInterception by mutableStateOf(prefs.crossAxisInterception)
         private set
+    var allowScreenshots by mutableStateOf(prefs.allowScreenshots)
+        private set
+    internal var showEditSecret by mutableStateOf(prefs.showEditSecret)
+        private set
+    internal var showNextCode by mutableStateOf(prefs.showNextCode)
+        private set
     internal var busy by mutableStateOf(false)
         private set
     internal var error by mutableStateOf<StringResource?>(null)
@@ -139,7 +145,7 @@ class AuthixState(
         protection = store.protection()
         when {
             protection == null -> go(Page.CREATE)
-            protection == Protection.AUTOMATIC && visible -> open(automatic)
+            protection == Protection.AUTOMATIC && display == AppDisplay.FOREGROUND -> open(automatic)
             else -> go(Page.LOCKED)
         }
     }
@@ -206,12 +212,12 @@ class AuthixState(
         display = when {
             focused -> AppDisplay.FOREGROUND
             systemUi -> AppDisplay.SYSTEM_OVERLAY
-            else -> AppDisplay.HIDDEN
+            else -> AppDisplay.FOREGROUND
         }
         if (focused) {
             openAutomaticIfNeeded()
         } else if (!systemUi) {
-            // A live task preview can suspend the QR timer without pausing the activity.
+            // Focus loss (e.g. notification shade) stays visible; close high-sensitivity export pages.
             session.invalidate()
             closeSensitivePages()
         }
@@ -395,7 +401,7 @@ class AuthixState(
     internal fun edit(id: String?) {
         if (busy || !onAccounts) return
         val original = if (id == null) null else accounts.firstOrNull { it.id == id } ?: return
-        draft = AccountDraft(original)
+        draft = AccountDraft(original, revealSecret = showEditSecret)
         go(Page.EDIT)
     }
 
@@ -684,6 +690,21 @@ class AuthixState(
     internal fun changeCrossAxisInterception(enabled: Boolean) {
         crossAxisInterception = enabled
         prefs.crossAxisInterception = enabled
+    }
+
+    internal fun changeAllowScreenshots(enabled: Boolean) {
+        allowScreenshots = enabled
+        prefs.allowScreenshots = enabled
+    }
+
+    internal fun changeShowEditSecret(enabled: Boolean) {
+        showEditSecret = enabled
+        prefs.showEditSecret = enabled
+    }
+
+    internal fun changeShowNextCode(enabled: Boolean) {
+        showNextCode = enabled
+        prefs.showNextCode = enabled
     }
 
     internal fun theme(mode: Appearance) {

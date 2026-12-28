@@ -167,20 +167,22 @@ class AccountFlowTest {
         compose.onNodeWithText("AccountTest").performClick()
         compose.waitUntil(5_000) { copied.isNotEmpty() }
         assertEquals(6, copied.length)
-        // A live task preview can take focus before the activity receives onPause.
+        // Losing window focus (e.g. notification shade) keeps normal pages visible; pausing hides them.
         compose.runOnIdle { state.windowFocusChanged(focused = false, systemUi = false) }
+        compose.onNodeWithText("AccountTest", useUnmergedTree = true).assertIsDisplayed()
+        compose.runOnIdle { state.windowFocusChanged(focused = true, systemUi = false) }
+        compose.runOnIdle { state.hide() }
         compose.onNodeWithText("AccountTest", useUnmergedTree = true).assertDoesNotExist()
         compose.onNodeWithContentDescription(label(Res.string.settings), useUnmergedTree = true).assertDoesNotExist()
-        compose.runOnIdle { state.windowFocusChanged(focused = true, systemUi = false) }
+        compose.runOnIdle { state.resume() }
         awaitText("AccountTest")
         // Inspect descendants even when the system overlay owns accessibility focus.
         compose.runOnIdle { state.hide(systemUi = true) }
         compose.onNodeWithContentDescription(label(Res.string.settings), useUnmergedTree = true).assertIsDisplayed()
         compose.onNodeWithText("AccountTest", useUnmergedTree = true).assertDoesNotExist()
-        compose.onNodeWithContentDescription(label(Res.string.account_manage), useUnmergedTree = true).assertDoesNotExist()
         compose.runOnIdle { state.resume() }
         awaitText("AccountTest")
-        compose.onNodeWithContentDescription(label(Res.string.account_manage)).performClick()
+        compose.onNodeWithText("AccountTest").performTouchInput { longClick() }
         compose.onNodeWithText(label(Res.string.account_transfer_qr)).performScrollTo().performClick()
         awaitText(label(Res.string.transfer_show_qr))
         enter(label(Res.string.password_label), "SampleTestPassword")
@@ -247,8 +249,7 @@ class AccountFlowTest {
         val query = compose.onNode(hasSetTextAction())
         val noMatches = compose.onNodeWithText(label(Res.string.account_no_matches))
         query.assertIsFocused()
-        settingsTab.assertDoesNotExist()
-        compose.onNodeWithContentDescription(label(Res.string.account_add)).assertDoesNotExist()
+        settingsTab.assertIsDisplayed()
         compose.onNodeWithText("AccountTest").assertDoesNotExist()
         noMatches.assertDoesNotExist()
         query.performTextInput("   ")
@@ -262,5 +263,8 @@ class AccountFlowTest {
         query.performTextClearance()
         noMatches.assertDoesNotExist()
         compose.onNodeWithText("AccountTest").assertDoesNotExist()
+        settingsTab.performClick()
+        awaitText(label(Res.string.lock_now))
+        settingsTab.assertIsSelected()
     }
 }
