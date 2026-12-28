@@ -1,0 +1,94 @@
+<resources>
+    <string name="transfer_backup_contents">Backups keep accounts, groups and order, not unlock settings. Save locally to avoid cloud sync.</string>
+    <string name="transfer_backup_safety">Store the password separately. Authix can’t recover it.</string>
+    <string name="transfer_choose_location">Choose save location</string>
+    <string name="transfer_backup_cancel_hint">Canceling may leave an empty file in the selected folder.</string>
+    <string name="transfer_continue_backup">Continue backup</string>
+    <string name="transfer_backup_password_hint">Use a separate password of at least 8 characters. You’ll need it to restore this backup.</string>
+    <string name="transfer_backup_password">Backup password</string>
+    <string name="transfer_confirm_backup_password">Confirm backup password</string>
+    <string name="transfer_save_backup">Save encrypted backup</string>
+    <string name="transfer_backup_verified">Backup verified</string>
+    <string name="transfer_backup_verified_hint">Authix checked the saved file. Keep the backup and password separate.</string>
+    <string name="transfer_done">Done</string>
+    <string name="transfer_restore_hint">Enter the password for this .authix file, not your old screen lock. Previewing won’t change your accounts.</string>
+    <string name="transfer_enter_backup_password">Enter the backup password.</string>
+    <string name="transfer_preview_backup">Preview backup</string>
+    <string name="transfer_resume_restore_hint">Enter the backup password next to preview your accounts.</string>
+    <string name="transfer_resume_restore">Continue restore</string>
+    <string name="transfer_resume_file_hint">The vault is unlocked again. Continue with the file you selected?</string>
+    <string name="transfer_resume_file">Use selected file</string>
+
+    <string name="transfer_qr_title">Transfer QR code</string>
+    <string name="transfer_qr_warning">This QR code contains your key. Anyone who scans it can generate codes. Scan it only on your new device.</string>
+    <string name="transfer_show_qr">Show QR code</string>
+    <string name="transfer_qr_description">QR code for transferring this account</string>
+    <string name="transfer_qr_timeout">Closes after 30 seconds or when you leave Authix.</string>
+    <string name="transfer_close">Close</string>
+    <string name="transfer_scan_hint">Center the QR code in the frame. You can review the accounts before adding them.</string>
+
+    <string name="transfer_review_restore">Review restore</string>
+    <string name="transfer_review_import">Review import</string>
+    <string name="transfer_cancel_restore">Cancel restore</string>
+    <string name="transfer_cancel_import">Cancel import</string>
+    <string name="transfer_restore_groups">Groups and account order will stay the same. Next, choose how to unlock Authix on this device.</string>
+    <string name="transfer_source_backup">Encrypted Authix backup</string>
+    <string name="transfer_source_google">Google Authenticator</string>
+    <string name="transfer_source_qr">Standard QR code</string>
+    <string name="transfer_import_summary">To import: %1$d · Skipped: %2$d · Unsupported: %3$d\nExisting accounts won’t be overwritten.</string>
+    <string name="transfer_code_details">%1$s · %2$d digits · %3$d s</string>
+    <string name="transfer_new">New account</string>
+    <string name="transfer_duplicate">Duplicate · Skipped</string>
+    <string name="transfer_keep_both">Account conflict: keep both</string>
+    <string name="transfer_rejection">Page %1$d, item %2$d: %3$s</string>
+    <string name="transfer_next">Next</string>
+
+    <string name="transfer_rejected_hotp">Counter-based codes (HOTP) are not supported.</string>
+    <string name="transfer_rejected_not_totp">Only time-based codes (TOTP) are supported.</string>
+    <string name="transfer_rejected_algorithm">Unsupported code algorithm.</string>
+    <string name="transfer_rejected_digits">Only 6- or 8-digit codes are supported.</string>
+    <string name="transfer_rejected_invalid_account">Invalid account name, service or key.</string>
+
+    <string name="transfer_accounts_changed">Accounts have changed. Start the import again to review them.</string>
+    <string name="transfer_no_accounts_selected">No accounts selected for import.</string>
+    <string name="transfer_preview_required">Preview the backup again to continue.</string>
+    <string name="transfer_select_backup">Choose the backup file again.</string>
+    <string name="transfer_verify_again">Return to Authix and verify your identity again.</string>
+    <string name="transfer_select_destination">Choose a save location again.</string>
+    <string name="transfer_backup_invalid">This backup is damaged or in an unsupported format. Check the file.</string>
+    <string name="transfer_backup_encrypt">Could not encrypt the backup. Check the backup password and try again.</string>
+    <string name="transfer_backup_decrypt">The backup password is incorrect or the file is damaged. Check both and try again.</string>
+    <string name="transfer_backup_count_limit">Backups are limited to %1$d accounts. Reduce the number and try again.</string>
+    <string name="transfer_backup_invalid_ids">Some account IDs are invalid or duplicated. Check the source or transfer accounts individually.</string>
+    <string name="transfer_backup_size_limit">The backup is too large. Use fewer accounts or shorten account details.</string>
+    <string name="transfer_backup_verify">Backup verification failed. Do not use this file. Try another folder on this device.</string>
+    <string name="transfer_backup_write">Could not save the backup. Check available storage and try again with a new file.</string>
+    <string name="transfer_local_folder_required">Choose a folder on this device.</string>
+    <string name="transfer_local_file_required">Choose a file on this device.</string>
+    <string name="transfer_file_not_empty">This file is not empty. Choose a new file.</string>
+    <string name="transfer_file_write_denied">No permission to save here. Choose another location.</string>
+    <string name="transfer_file_read_denied">No permission to access this file. Select it again.</string>
+    <string name="transfer_file_size_limit">This file is too large. Check that you chose the right file.</string>
+    <string name="transfer_file_read">Could not read the file. Check that it’s still on this device.</string>
+    <string name="transfer_qr_export">A QR code can’t preserve all the account details. Use an encrypted backup instead.</string>
+    <string name="transfer_qr_capacity">This account is too large for a QR code. Use an encrypted backup instead.</string>
+    <string name="transfer_image_invalid">This image is invalid or too large. Choose another QR code image.</string>
+    <string name="transfer_image_read">Could not read the image. Choose another image.</string>
+    <string name="transfer_qr_not_found">No QR code found. Choose a clear image of the full QR code.</string>
+    <string name="transfer_migration_invalid">This transfer QR code is damaged or invalid. Scan it again.</string>
+    <string name="transfer_migration_size_limit">This transfer QR code is too large to import.</string>
+    <string name="transfer_migration_account_limit">This QR code contains too many accounts. Export fewer accounts at a time.</string>
+    <string name="transfer_migration_version">This version of the Google Authenticator transfer QR code is not supported.</string>
+    <string name="transfer_migration_page_limit">This transfer has too many pages. Export fewer accounts at a time.</string>
+    <string name="transfer_migration_batch_mismatch">Different batch. Scan the next QR code from the original batch.</string>
+    <string name="transfer_migration_page_conflict">This page differs from the one already scanned. Check the export and scan again.</string>
+
+    <plurals name="transfer_restore_count">
+        <item quantity="one">%1$d account to restore</item>
+        <item quantity="other">%1$d accounts to restore</item>
+    </plurals>
+    <plurals name="transfer_import_count">
+        <item quantity="one">Import %1$d account</item>
+        <item quantity="other">Import %1$d accounts</item>
+    </plurals>
+</resources>
