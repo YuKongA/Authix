@@ -1,6 +1,7 @@
 package top.yukonga.authix.otp
 
 import top.yukonga.authix.crypto.Algorithm
+import top.yukonga.authix.otp.InputFailure.Reason
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -73,9 +74,9 @@ class OtpAuthUriTest {
             "${prefix}a:b?secret=MY&issuer=c", "${prefix}a:b%3Ac?secret=MY", "${prefix}a?secret=MY&issuer=b%3Ac",
             "${prefix}:a?secret=MY", "${prefix}a:%20?secret=MY", "${prefix}a%00b?secret=MY",
             "${prefix}a?issuer=x", "${prefix}a?secret=", "${prefix}a?secret=MY&digits", "${prefix}a?secret=MY&",
-        )) assertFailsWith<IllegalArgumentException> { OtpAuthUri.parse(uri) }
+        )) assertFailsWith<InputFailure> { OtpAuthUri.parse(uri) }
         for (otp in listOf(Otp("a:b", "c", byteArrayOf(1)), Otp("a", "b:c", byteArrayOf(1)))) {
-            assertFailsWith<IllegalArgumentException> { OtpAuthUri.encode(otp) }
+            assertFailsWith<InputFailure> { OtpAuthUri.encode(otp) }
         }
     }
 
@@ -84,17 +85,21 @@ class OtpAuthUriTest {
             "s%65cret=MY", "ISSUER=Example", "algorithm=SHA1&algorithm=SHA1", "digits=6&Digits=8", "period=30&period=60",
             "digits=7", "digits=", "digits=06", "period=0", "period=-1", "period=+1", "period=1.5", "period=",
             "period=2147483648", "algorithm=", "algorithm=MD5",
-        )) assertFailsWith<IllegalArgumentException> { OtpAuthUri.parse("$sample&$params") }
+        )) assertFailsWith<InputFailure> { OtpAuthUri.parse("$sample&$params") }
     }
 
     @Test fun malformedInputReportsOnlySanitizedReasons() {
-        fun reason(uri: String) = assertFailsWith<IllegalArgumentException> { OtpAuthUri.parse(uri) }.message
-        assertEquals("密钥不是有效的 Base32 编码", reason("${prefix}a?secret=JBSWY3DPEHPK3PX1"))
-        assertEquals("仅支持 SHA1、SHA256 或 SHA512 算法", reason("$sample&algorithm=invalid"))
+        fun reason(uri: String): Reason {
+            val failure = assertFailsWith<InputFailure> { OtpAuthUri.parse(uri) }
+            assertEquals(failure.reason.name, failure.message)
+            return failure.reason
+        }
+        assertEquals(Reason.INVALID_BASE32, reason("${prefix}a?secret=JBSWY3DPEHPK3PX1"))
+        assertEquals(Reason.UNSUPPORTED_ALGORITHM, reason("$sample&algorithm=invalid"))
         for (uri in listOf(
             "${prefix}a%?secret=MY", "${prefix}%f?secret=MY", "${prefix}%FF?secret=MY", "${prefix}%C0%80?secret=MY",
             "${prefix}%ED%A0%80?secret=MY", "${prefix}a?secret=MY%xy", "$sample&%G0=x", "$sample&extra=%a1",
-        )) assertEquals("验证器链接的百分号编码或 UTF-8 编码无效", reason(uri))
+        )) assertEquals(Reason.INVALID_LINK_ENCODING, reason(uri))
     }
 
     @Test fun base32Rfc4648Vectors() {
@@ -114,6 +119,6 @@ class OtpAuthUriTest {
         for (value in listOf(
             "", "=", "A", "AAA", "AAAAAA", "MY=", "MY=======", "MY=====A", "M=Y=====", "MZ", "MZ======",
             "MZXr", "MZXW7", "MZXW6YR", "M0", "M1", "M8", "M9", "M-", "M ", "M\n", "ıA", "A".repeat(1640),
-        )) assertFailsWith<IllegalArgumentException> { Base32.decode(value) }
+        )) assertFailsWith<InputFailure> { Base32.decode(value) }
     }
 }

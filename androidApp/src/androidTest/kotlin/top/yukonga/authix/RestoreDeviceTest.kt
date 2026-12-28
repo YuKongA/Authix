@@ -15,6 +15,7 @@ import top.yukonga.authix.otp.codeAt
 import top.yukonga.authix.storage.AtomicVaultFile
 import top.yukonga.authix.transfer.ImportPreview
 import top.yukonga.authix.transfer.TransferFailure
+import top.yukonga.authix.transfer.TransferFailure.Reason as TransferReason
 import top.yukonga.authix.transfer.backup.BackupV1
 import top.yukonga.authix.vault.VaultException
 import top.yukonga.authix.vault.VaultException.Reason
@@ -79,20 +80,21 @@ class RestoreDeviceTest {
         val initial = checkNotNull(storage.read())
         val file = BackupV1.encode(portable, backup)
         suspend fun preview(bytes: ByteArray, password: String) =
-            ImportPreview("Authix", current, BackupV1.decode(bytes, password))
-        suspend fun reject(bytes: ByteArray, password: String = backup) {
+            ImportPreview(ImportPreview.Source.BACKUP, current, BackupV1.decode(bytes, password))
+        suspend fun reject(reason: TransferReason, bytes: ByteArray, password: String = backup) {
             try {
                 preview(bytes, password)
                 error("Invalid backup reached preview")
-            } catch (_: TransferFailure) {
+            } catch (failure: TransferFailure) {
+                assertEquals(reason, failure.reason)
                 assertTrue(initial.contentEquals(storage.read()))
             }
         }
-        reject(file, original)
-        reject(file.copyOf(file.lastIndex))
-        reject(file.copyOf().apply { this[lastIndex]++ })
-        reject(file.copyOf().apply { this[7] = 2 })
-        reject(file.copyOf().apply { this[8] = 127 })
+        reject(TransferReason.BACKUP_DECRYPT, file, original)
+        reject(TransferReason.BACKUP_INVALID, file.copyOf(file.lastIndex))
+        reject(TransferReason.BACKUP_DECRYPT, file.copyOf().apply { this[lastIndex]++ })
+        reject(TransferReason.BACKUP_INVALID, file.copyOf().apply { this[7] = 2 })
+        reject(TransferReason.BACKUP_INVALID, file.copyOf().apply { this[8] = 127 })
         val cancelled = preview(file, backup)
         cancelled.release()
         assertTrue(cancelled.rows.all { row -> row.account.otp.secret.all { it == 0.toByte() } })
@@ -119,7 +121,7 @@ class RestoreDeviceTest {
         val current = listOf(local)
         AccountRepository(VaultStore(AtomicVaultFile(dir))).save(current, createWith = VaultAccess.Password(original))
         val live = repository.read(target.unlock(VaultAccess.Password(original)))
-        val preview = ImportPreview("Authix", live, restored)
+        val preview = ImportPreview(ImportPreview.Source.BACKUP, live, restored)
         refused(Reason.STORAGE) { repository.save(preview.merge(live, emptySet())) }
         preview.release()
         assertTrue(AccountCodec.encode(current).contentEquals(VaultStore(AtomicVaultFile(dir)).unlock(VaultAccess.Password(original))))
@@ -145,7 +147,7 @@ class RestoreDeviceTest {
             val repository = AccountRepository(store)
             val live = repository.read(store.unlock(VaultAccess.Password(original)))
             assertTrue(AccountCodec.encode(originalRecords).contentEquals(AccountCodec.encode(live)))
-            val preview = ImportPreview("Authix", live, BackupV1.decode(file, backup))
+            val preview = ImportPreview(ImportPreview.Source.BACKUP, live, BackupV1.decode(file, backup))
             try {
                 repository.save(preview.merge(live, emptySet()))
             } finally {

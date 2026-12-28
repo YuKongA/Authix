@@ -1,48 +1,47 @@
 package top.yukonga.authix.otp
 
 import top.yukonga.authix.crypto.Algorithm
+import top.yukonga.authix.otp.InputFailure.Reason
 
 object OtpAuthUri {
     private const val PREFIX = "otpauth://totp/"
     private const val HEX = "0123456789ABCDEF"
-    private const val INVALID_ENCODING = "验证器链接的百分号编码或 UTF-8 编码无效"
-    private const val INVALID_PERIOD = "验证码周期须为正整数秒"
 
     fun parse(value: String): Otp {
         // Allow a fully escaped issuer (twice), account name and maximum-length secret.
-        require(value.length <= 20 * 1024) { "验证器链接过长" }
-        require(value.startsWith(PREFIX, ignoreCase = true)) { "仅支持 otpauth://totp/ 格式的验证器链接" }
-        require('#' !in value && value.none { it.isISOControl() }) { "验证器链接格式无效" }
+        requireInput(value.length <= 20 * 1024, Reason.LINK_TOO_LONG)
+        requireInput(value.startsWith(PREFIX, ignoreCase = true), Reason.UNSUPPORTED_LINK)
+        requireInput('#' !in value && value.none { it.isISOControl() }, Reason.INVALID_LINK)
         val query = value.indexOf('?')
-        require(query >= 0) { "验证器链接缺少密钥" }
+        requireInput(query >= 0, Reason.LINK_MISSING_KEY)
         val path = value.substring(PREFIX.length, query)
-        require('/' !in path) { "验证器链接的账户路径无效" }
+        requireInput('/' !in path, Reason.INVALID_LINK_PATH)
         val label = decode(path)
         val colon = label.indexOf(':')
-        require(colon != 0 && colon == label.lastIndexOf(':')) { "服务和账户名称之间只能有一个冒号" }
+        requireInput(colon != 0 && colon == label.lastIndexOf(':'), Reason.INVALID_LABEL_SEPARATOR)
         val prefix = if (colon < 0) null else label.substring(0, colon)
         val name = if (colon < 0) label else label.substring(colon + 1).trimStart(' ')
 
         val params = parameters(value, query + 1)
         val issuer = params["issuer"] ?: prefix.orEmpty()
-        require(':' !in issuer) { "服务名称不能包含冒号" }
-        require(prefix == null || prefix == issuer) { "验证器链接中的服务名称不一致" }
+        requireInput(':' !in issuer, Reason.SERVICE_CONTAINS_COLON)
+        requireInput(prefix == null || prefix == issuer, Reason.SERVICE_MISMATCH)
         val algorithm = when (params["algorithm"]?.lowercase()) {
             null, "sha1" -> Algorithm.SHA1
             "sha256" -> Algorithm.SHA256
             "sha512" -> Algorithm.SHA512
-            else -> throw IllegalArgumentException("仅支持 SHA1、SHA256 或 SHA512 算法")
+            else -> throw InputFailure(Reason.UNSUPPORTED_ALGORITHM)
         }
         val digits = when (params["digits"]) {
             null, "6" -> 6
             "8" -> 8
-            else -> throw IllegalArgumentException("验证码只能是 6 位或 8 位")
+            else -> throw InputFailure(Reason.INVALID_DIGITS)
         }
         val period = params["period"]?.let { text ->
-            require(text.all { it in '0'..'9' }) { INVALID_PERIOD }
-            text.toIntOrNull() ?: throw IllegalArgumentException(INVALID_PERIOD)
+            requireInput(text.all { it in '0'..'9' }, Reason.INVALID_PERIOD)
+            text.toIntOrNull() ?: throw InputFailure(Reason.INVALID_PERIOD)
         } ?: 30
-        val secret = Base32.decode(requireNotNull(params["secret"]) { "验证器链接缺少密钥" })
+        val secret = Base32.decode(params["secret"] ?: throw InputFailure(Reason.LINK_MISSING_KEY))
         return try {
             Otp(issuer, name, secret, algorithm, digits, period)
         } catch (e: IllegalArgumentException) {
@@ -57,13 +56,13 @@ object OtpAuthUri {
         while (true) {
             val end = value.indexOf('&', pos).let { if (it < 0) value.length else it }
             val equals = value.indexOf('=', pos)
-            require(equals in (pos + 1) until end) { "验证器链接的参数格式无效" }
+            requireInput(equals in (pos + 1) until end, Reason.INVALID_LINK_PARAMETER)
             val key = decode(value.substring(pos, equals)).lowercase()
             val argument = decode(value.substring(equals + 1, end))
             when (key) {
-                "counter" -> throw IllegalArgumentException("不支持基于计数器的验证码")
+                "counter" -> throw InputFailure(Reason.UNSUPPORTED_COUNTER)
                 "secret", "issuer", "algorithm", "digits", "period" -> {
-                    require(params.put(key, argument) == null) { "验证器链接包含重复参数" }
+                    requireInput(params.put(key, argument) == null, Reason.DUPLICATE_LINK_PARAMETER)
                 }
             }
             if (end == value.length) return params
@@ -72,7 +71,7 @@ object OtpAuthUri {
     }
 
     fun encode(otp: Otp): String {
-        require(':' !in otp.issuer && ':' !in otp.name) { "服务或账户名称含有冒号，无法导出标准二维码" }
+        requireInput(':' !in otp.issuer && ':' !in otp.name, Reason.EXPORT_NAME_CONTAINS_COLON)
         val issuer = escape(otp.issuer)
         return buildString {
             append(PREFIX)
@@ -90,7 +89,7 @@ object OtpAuthUri {
     private fun utf8(value: String): ByteArray = try {
         value.encodeToByteArray(throwOnInvalidSequence = true)
     } catch (_: CharacterCodingException) {
-        throw IllegalArgumentException(INVALID_ENCODING)
+        throw InputFailure(Reason.INVALID_LINK_ENCODING)
     }
 
     private fun escape(value: String): String {
@@ -119,7 +118,7 @@ object OtpAuthUri {
             while (src < bytes.size) {
                 val byte = bytes[src++]
                 if (byte == '%'.code.toByte()) {
-                    require(src + 1 < bytes.size) { INVALID_ENCODING }
+                    requireInput(src + 1 < bytes.size, Reason.INVALID_LINK_ENCODING)
                     bytes[dst++] = (hex(bytes[src]) * 16 + hex(bytes[src + 1])).toByte()
                     src += 2
                 } else {
@@ -128,12 +127,12 @@ object OtpAuthUri {
             }
             bytes.decodeToString(endIndex = dst, throwOnInvalidSequence = true)
         } catch (_: CharacterCodingException) {
-            throw IllegalArgumentException(INVALID_ENCODING)
+            throw InputFailure(Reason.INVALID_LINK_ENCODING)
         } finally {
             bytes.fill(0)
         }
     }
 
     private fun hex(byte: Byte): Int = byte.toInt().toChar().digitToIntOrNull(16)
-        ?: throw IllegalArgumentException(INVALID_ENCODING)
+        ?: throw InputFailure(Reason.INVALID_LINK_ENCODING)
 }

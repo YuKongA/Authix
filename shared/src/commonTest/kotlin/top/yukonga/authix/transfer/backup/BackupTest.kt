@@ -10,6 +10,7 @@ import top.yukonga.authix.crypto.Crypto
 import top.yukonga.authix.otp.Otp
 import top.yukonga.authix.otp.codeAt
 import top.yukonga.authix.transfer.TransferFailure
+import top.yukonga.authix.transfer.TransferFailure.Reason
 import top.yukonga.authix.vault.DeviceKey
 import top.yukonga.authix.vault.Protection
 import top.yukonga.authix.vault.VaultException
@@ -26,8 +27,6 @@ import kotlin.test.assertTrue
 
 class BackupTest {
     private val password = " 独立备份口令 "
-    private val invalid = "备份文件已损坏或格式不受支持，请检查文件。"
-    private val decrypt = "备份口令不正确或文件已损坏，请检查后重试。"
     private val accounts = listOf(
         Account(Otp("服务", "test@example.invalid", ByteArray(32) { it.toByte() }, Algorithm.SHA256, 8, 60), "工作"),
         Account(Otp("服务", "test@example.invalid", ByteArray(64) { (it + 1).toByte() }, Algorithm.SHA512, 6, 45), "个人"),
@@ -73,28 +72,28 @@ class BackupTest {
                 header.copyOf().apply { fill(-1, 12, 16) },
                 header.copyOf().apply { this[15]++ },
             )
-            for (bad in badHeaders) rejected(invalid) { BackupV1.decode(frame(bad), password) }
+            for (bad in badHeaders) rejected(Reason.BACKUP_INVALID) { BackupV1.decode(frame(bad), password) }
             val overCount = empty.copyOf().apply { this[6] = 16; this[7] = 1 }
             val badPayload = frame(header, overCount)
-            rejected(invalid) { BackupV1.decode(badPayload, password) }
+            rejected(Reason.BACKUP_INVALID) { BackupV1.decode(badPayload, password) }
             // An invalid tag takes precedence over any error from the record parser.
             badPayload[badPayload.lastIndex]++
-            rejected(decrypt) { BackupV1.decode(badPayload, password) }
+            rejected(Reason.BACKUP_DECRYPT) { BackupV1.decode(badPayload, password) }
         }
     }
 
     @Test fun rejectsWrongPasswordTruncationAndTamperingWithoutDisclosingData() = runTest {
         val file = BackupV1.encode(accounts, password)
-        rejected(decrypt) { BackupV1.decode(file, password.trim()) }
-        rejected(decrypt) { BackupV1.decode(file, "") }
-        rejected("无法加密备份，请检查备份口令后重试。") { BackupV1.encode(accounts, "") }
-        rejected(invalid) { BackupV1.decode(byteArrayOf(), password) }
-        rejected(invalid) { BackupV1.decode(file.copyOf(file.lastIndex), password) }
-        rejected(invalid) { BackupV1.decode(file + 0, password) }
+        rejected(Reason.BACKUP_DECRYPT) { BackupV1.decode(file, password.trim()) }
+        rejected(Reason.BACKUP_DECRYPT) { BackupV1.decode(file, "") }
+        rejected(Reason.BACKUP_ENCRYPT) { BackupV1.encode(accounts, "") }
+        rejected(Reason.BACKUP_INVALID) { BackupV1.decode(byteArrayOf(), password) }
+        rejected(Reason.BACKUP_INVALID) { BackupV1.decode(file.copyOf(file.lastIndex), password) }
+        rejected(Reason.BACKUP_INVALID) { BackupV1.decode(file + 0, password) }
         // Salt, nonce, ciphertext and tag.
         for (offset in listOf(16, 32, 44, file.lastIndex)) {
             val damaged = file.copyOf().apply { this[offset]++ }
-            rejected(decrypt) { BackupV1.decode(damaged, password) }
+            rejected(Reason.BACKUP_DECRYPT) { BackupV1.decode(damaged, password) }
         }
     }
 
@@ -111,16 +110,15 @@ class BackupTest {
         assertEquals(records.map { it.id }, restored.map { it.id })
         restored.forEach(Account::clear)
         val oversized = file.copyOf(file.size + 1).apply { this[15]++ }
-        rejected(invalid) { BackupV1.decode(oversized, password) }
+        rejected(Reason.BACKUP_INVALID) { BackupV1.decode(oversized, password) }
         records[0] = Account(otp(461), id = records[0].id)
         assertEquals(InvalidAccounts.Reason.SIZE, assertFailsWith<InvalidAccounts> { AccountCodec.encode(records) }.reason)
         assertEquals(InvalidAccounts.Reason.COUNT, assertFailsWith<InvalidAccounts> { AccountCodec.encode(records + accounts.first()) }.reason)
         assertEquals(InvalidAccounts.Reason.FORMAT, assertFailsWith<InvalidAccounts> { AccountCodec.decode(byteArrayOf(1)) }.reason)
-        rejected("账户数据超出备份容量，请减少账户数量或缩短账户信息后重试。") { BackupV1.encode(records, password) }
-        rejected("备份最多包含 4096 个账户，请减少账户数量后重试。") { BackupV1.encode(records + accounts.first(), password) }
-        val invalidRecords = "账户标识重复或格式无效。请检查来源，或逐个迁出账户。"
-        rejected(invalidRecords) { BackupV1.encode(accounts + accounts.first(), password) }
-        rejected(invalidRecords) { BackupV1.encode(listOf(Account(full, id = "broken")), password) }
+        rejected(Reason.BACKUP_SIZE_LIMIT) { BackupV1.encode(records, password) }
+        rejected(Reason.BACKUP_COUNT_LIMIT) { BackupV1.encode(records + accounts.first(), password) }
+        rejected(Reason.BACKUP_INVALID_IDS) { BackupV1.encode(accounts + accounts.first(), password) }
+        rejected(Reason.BACKUP_INVALID_IDS) { BackupV1.encode(listOf(Account(full, id = "broken")), password) }
     }
 
     @Test fun coldRestoreDoesNotCarryOverMasterOrDeviceWrapper() = runTest {
@@ -160,10 +158,10 @@ class BackupTest {
         }
     }
 
-    private inline fun rejected(description: String, block: () -> Unit) {
+    private inline fun rejected(reason: Reason, block: () -> Unit) {
         val failure = assertFailsWith<TransferFailure> { block() }
-        assertEquals(description, failure.description)
-        assertEquals(description, failure.message)
+        assertEquals(reason, failure.reason)
+        assertEquals(reason.name, failure.message)
         assertNull(failure.cause)
     }
 

@@ -1,6 +1,6 @@
 package top.yukonga.authix.ui
 
-enum class Appearance(val label: String) { SYSTEM("跟随系统"), LIGHT("浅色"), DARK("深色") }
+enum class Appearance { SYSTEM, LIGHT, DARK }
 
 interface Preferences {
     var appearance: Appearance

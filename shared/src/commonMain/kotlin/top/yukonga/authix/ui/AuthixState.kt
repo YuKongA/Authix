@@ -10,13 +10,15 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.StringResource
 import top.yukonga.authix.accounts.Account
-import top.yukonga.authix.accounts.AccountCodec
 import top.yukonga.authix.accounts.AccountRepository
 import top.yukonga.authix.accounts.InvalidAccounts
 import top.yukonga.authix.accounts.currentCode
 import top.yukonga.authix.accounts.move
+import top.yukonga.authix.otp.InputFailure
 import top.yukonga.authix.otp.OtpAuthUri
+import top.yukonga.authix.resources.*
 import top.yukonga.authix.security.DeviceBinding
 import top.yukonga.authix.security.DeviceFailure
 import top.yukonga.authix.security.DeviceUnlock
@@ -32,6 +34,7 @@ import top.yukonga.authix.transfer.TransferHost
 import top.yukonga.authix.transfer.backup.BackupV1
 import top.yukonga.authix.transfer.google.MigrationBatch
 import top.yukonga.authix.transfer.google.MigrationResult
+import top.yukonga.authix.ui.transfer.messageResource
 import top.yukonga.authix.vault.DeviceKey
 import top.yukonga.authix.vault.Protection
 import top.yukonga.authix.vault.VaultAccess
@@ -67,7 +70,7 @@ class AuthixState(
         private set
     internal var busy by mutableStateOf(false)
         private set
-    internal var error by mutableStateOf<String?>(null)
+    internal var error by mutableStateOf<StringResource?>(null)
     internal val automatic = VaultAccess.Automatic(automaticKey)
     internal var protection by mutableStateOf<Protection?>(null)
         private set
@@ -251,31 +254,35 @@ class AuthixState(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: TransferFailure) {
-                error = failure.description
+                error = failure.reason.messageResource
             } catch (failure: InvalidAccounts) {
                 error = when (failure.reason) {
-                    InvalidAccounts.Reason.COUNT -> "保险库最多保存 ${AccountCodec.MAX_COUNT} 个账户。请减少导入数量或先整理已有账户。"
-                    InvalidAccounts.Reason.SIZE -> "账户数据超过保险库容量。请减少导入数量或缩短账户信息后重试。"
-                    InvalidAccounts.Reason.FORMAT -> "账户数据格式无效。请检查数据来源，或在新设备上从有效的加密备份还原。"
+                    InvalidAccounts.Reason.COUNT -> Res.string.vault_count_limit
+                    InvalidAccounts.Reason.SIZE -> Res.string.vault_size_limit
+                    InvalidAccounts.Reason.FORMAT -> Res.string.vault_invalid_records
                 }
             } catch (failure: DeviceFailure) {
                 if (current != generation) return@launch
                 if (failure.problem == DeviceFailure.Problem.INVALIDATED && protection?.hasDevice == true) {
                     binding = DeviceBinding.INVALIDATED
                 }
-                error = when {
-                    failure.problem == DeviceFailure.Problem.INVALIDATED && protection == Protection.COMBINED ->
-                        "设备密钥已失效。请使用软件密码解锁，再到设置中重新绑定设备解锁。"
-                    else -> failure.problem.description
+                error = when (failure.problem) {
+                    DeviceFailure.Problem.NO_LOCK -> Res.string.device_lock_needed
+                    DeviceFailure.Problem.CANCELLED -> Res.string.device_cancelled
+                    DeviceFailure.Problem.LOCKOUT -> Res.string.device_lockout
+                    DeviceFailure.Problem.INVALIDATED -> if (protection == Protection.COMBINED) {
+                        Res.string.device_key_recoverable
+                    } else Res.string.device_key_lost
+                    DeviceFailure.Problem.UNAVAILABLE -> Res.string.device_service_error
                 }
             } catch (failure: VaultException) {
                 error = when (failure.reason) {
                     VaultException.Reason.INVALID -> if (protection?.hasPassword == true) {
-                        "软件密码不正确或保险库已损坏，请检查后重试。"
-                    } else "无法验证保险库。请重试或在新设备上从加密备份还原。"
-                    VaultException.Reason.STORAGE -> "无法读写保险库，请检查可用空间后重试。"
-                    VaultException.Reason.LOCKED -> "保险库已锁定，请重新解锁。"
-                    VaultException.Reason.STALE, VaultException.Reason.EXISTS -> "保险库已更改，请重新打开。"
+                        Res.string.vault_password_invalid
+                    } else Res.string.vault_invalid
+                    VaultException.Reason.STORAGE -> Res.string.vault_storage
+                    VaultException.Reason.LOCKED -> Res.string.vault_locked
+                    VaultException.Reason.STALE, VaultException.Reason.EXISTS -> Res.string.vault_changed
                 }
             } finally {
                 if (current == generation) busy = false
@@ -288,7 +295,7 @@ class AuthixState(
         when (page) {
             Page.CREATE, Page.RESTORE_SETUP -> {
                 val initial = if (page == Page.CREATE) emptyList() else {
-                    val current = preview?.takeIf { it.freshRestore } ?: throw TransferFailure("请重新预览备份。")
+                    val current = preview?.takeIf { it.freshRestore } ?: throw TransferFailure(TransferFailure.Reason.PREVIEW_REQUIRED)
                     current.rows.map { it.account }
                 }
                 repository.save(initial, createWith = access)
@@ -366,13 +373,13 @@ class AuthixState(
 
     fun permission(request: Long, granted: Boolean) {
         if (request != generation || page != Page.HOME) return
-        if (granted) go(Page.CAMERA) else error = "未授权相机。可以从图片识别，或手动输入密钥。"
+        if (granted) go(Page.CAMERA) else error = Res.string.camera_permission
     }
 
     fun cameraFailed() {
         if (page != Page.CAMERA) return
         go(Page.HOME)
-        error = "无法打开相机，请从图片识别或手动输入。"
+        error = Res.string.camera_failed
     }
 
     fun scanned(value: String) {
@@ -435,7 +442,7 @@ class AuthixState(
     }
 
     internal fun restore(password: String) = perform {
-        val source = input ?: throw TransferFailure("请重新选择备份文件。")
+        val source = input ?: throw TransferFailure(TransferFailure.Reason.SELECT_BACKUP)
         val data = source.read()
         val items = try {
             BackupV1.decode(data, password)
@@ -443,27 +450,27 @@ class AuthixState(
             data.fill(0)
         }
         input = null
-        preview = ImportPreview("Authix 加密备份", accounts, items, freshRestore = creatingFromBackup)
+        preview = ImportPreview(ImportPreview.Source.BACKUP, accounts, items, freshRestore = creatingFromBackup)
         go(Page.IMPORT)
     }
 
     internal fun authorizeBackup(access: VaultAccess) = perform {
         val challenge = session.challenge("backup")
         store.verify(access)
-        if (!visible || page != Page.BACKUP_AUTH || destination == null) throw TransferFailure("请回到应用重新验证。")
+        if (!visible || page != Page.BACKUP_AUTH || destination == null) throw TransferFailure(TransferFailure.Reason.VERIFY_AGAIN)
         backupGrant = challenge
         go(Page.BACKUP_PASSWORD)
     }
 
     internal fun writeBackup(password: String) = perform {
-        val target = destination ?: throw TransferFailure("请重新选择保存位置。")
+        val target = destination ?: throw TransferFailure(TransferFailure.Reason.SELECT_DESTINATION)
         val grant = backupGrant
         backupGrant = null
         val snapshot = accounts
         try {
             val data = BackupV1.encode(snapshot, password)
             if (grant == null || !visible || page != Page.BACKUP_PASSWORD || snapshot !== accounts ||
-                !session.consume(grant, "backup")) throw TransferFailure("授权已过期，请重新验证。")
+                !session.consume(grant, "backup")) throw TransferFailure(TransferFailure.Reason.AUTH_EXPIRED)
             target.write(data)
             destination = null
             go(Page.BACKUP_DONE)
@@ -490,25 +497,25 @@ class AuthixState(
                     }
                     is MigrationResult.Complete -> {
                         progress = null
-                        preview = ImportPreview("Google Authenticator", accounts, result.accounts, result.rejected)
+                        preview = ImportPreview(ImportPreview.Source.GOOGLE, accounts, result.accounts, result.rejected)
                         go(Page.IMPORT)
                     }
                 }
             } catch (failure: TransferFailure) {
-                error = failure.description
+                error = failure.reason.messageResource
             }
             return
         }
         if (progress != null) {
-            error = "正在接收 Google 迁移码。请扫描同一批次，或先取消本次迁移。"
+            error = Res.string.migration_in_progress
             return
         }
         try {
             val item = Account(OtpAuthUri.parse(value))
-            preview = ImportPreview("标准二维码", accounts, listOf(item))
+            preview = ImportPreview(ImportPreview.Source.QR, accounts, listOf(item))
             go(Page.IMPORT)
-        } catch (invalid: IllegalArgumentException) {
-            error = invalid.message
+        } catch (invalid: InputFailure) {
+            error = invalid.messageResource
         }
     }
 
@@ -519,7 +526,7 @@ class AuthixState(
         try {
             update(current.merge(accounts, conflicts))
         } catch (failure: TransferFailure) {
-            error = failure.description
+            error = failure.reason.messageResource
         }
     }
 
@@ -531,12 +538,12 @@ class AuthixState(
         val value = try {
             OtpAuthUri.encode(target.otp)
         } catch (_: IllegalArgumentException) {
-            throw TransferFailure("无法无损导出此账户，请改用加密备份。")
+            throw TransferFailure(TransferFailure.Reason.QR_EXPORT)
         }
         val result = host.encode(value)
         if (!visible || page != Page.QR_AUTH || editing != target.id || !session.consume(challenge, purpose)) {
             result.clear()
-            throw TransferFailure("验证已过期，请重新验证。")
+            throw TransferFailure(TransferFailure.Reason.AUTH_EXPIRED)
         }
         qr = result
         go(Page.QR)

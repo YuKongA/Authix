@@ -1,0 +1,27 @@
+<resources>
+    <string name="validation_account_required">Enter an account name.</string>
+    <string name="validation_name_too_long">Use up to 512 characters each for the service and account names.</string>
+    <string name="validation_name_control_character">Remove control characters from the service and account names.</string>
+    <string name="validation_invalid_group">Use up to 128 characters for the group name and omit control characters.</string>
+    <string name="validation_key_required">Enter a key.</string>
+    <string name="validation_key_too_long">Use a key no longer than 1024 bytes.</string>
+    <string name="validation_invalid_key_length">Use a key between 1 and 1024 bytes long.</string>
+    <string name="validation_invalid_base32">Enter a valid Base32 key.</string>
+    <string name="validation_unsupported_algorithm">Use SHA1, SHA256, or SHA512.</string>
+    <string name="validation_invalid_digits">Choose 6 or 8 digits for the code.</string>
+    <string name="validation_invalid_period">Enter the code period in whole seconds greater than zero.</string>
+    <string name="validation_clock_before_epoch">The device clock is set before 1970. Correct the date and time.</string>
+    <string name="validation_link_too_long">The authenticator link exceeds 20,480 characters.</string>
+    <string name="validation_unsupported_link">Use an authenticator link that starts with otpauth://totp/.</string>
+    <string name="validation_invalid_link">Remove fragments and control characters from the authenticator link.</string>
+    <string name="validation_link_missing_key">The authenticator link is missing a key.</string>
+    <string name="validation_invalid_link_path">Encode any slashes in the service or account name in the link.</string>
+    <string name="validation_invalid_link_encoding">Check the percent encoding and UTF-8 text in the link.</string>
+    <string name="validation_invalid_label_separator">Separate the service and account names with a single colon.</string>
+    <string name="validation_service_contains_colon">Remove colons from the service name in the link.</string>
+    <string name="validation_service_mismatch">Use the same service name throughout the link.</string>
+    <string name="validation_invalid_link_parameter">Use name=value for each parameter in the link.</string>
+    <string name="validation_duplicate_link_parameter">Remove duplicate parameters from the link.</string>
+    <string name="validation_unsupported_counter">Counter-based codes are not supported. Use a time-based code.</string>
+    <string name="validation_export_name_contains_colon">Remove colons from the service and account names to export a standard QR code.</string>
+</resources>

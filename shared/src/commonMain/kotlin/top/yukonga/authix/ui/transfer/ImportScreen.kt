@@ -51,8 +51,8 @@ internal fun ImportScreen(state: AuthixState) {
                         Text(pluralStringResource(Res.plurals.transfer_restore_count, added, added))
                         Hint(stringResource(Res.string.transfer_restore_groups))
                     } else {
-                        Text(preview.source)
-                        Hint("新增 $added 个，跳过 $skipped 个，不支持 ${preview.rejected.size} 个。不会覆盖现有账户。")
+                        Text(stringResource(preview.source.labelResource))
+                        Hint(stringResource(Res.string.transfer_import_summary, added, skipped, preview.rejected.size))
                     }
                 }
                 items(preview.rows, key = { it.account.id }) { row ->
@@ -70,7 +70,10 @@ internal fun ImportScreen(state: AuthixState) {
                         }
                     }
                 }
-                items(preview.rejected) { Hint(it) }
+                items(preview.rejected) { rejection ->
+                    val reason = stringResource(rejection.reason.messageResource)
+                    Hint(stringResource(Res.string.transfer_rejection, rejection.page, rejection.item, reason))
+                }
             }
             ErrorText(state.error)
             if (preview.freshRestore) Primary(stringResource(Res.string.transfer_next), state.busy, state::confirmImport)

@@ -7,6 +7,8 @@ import kotlinx.coroutines.test.runTest
 import top.yukonga.authix.accounts.Account
 import top.yukonga.authix.accounts.AccountCodec
 import top.yukonga.authix.otp.Otp
+import top.yukonga.authix.resources.Res
+import top.yukonga.authix.resources.transfer_backup_write
 import top.yukonga.authix.transfer.BackupInput
 import top.yukonga.authix.transfer.BackupOutput
 import top.yukonga.authix.transfer.TransferFailure
@@ -299,7 +301,7 @@ class BackupStateTest {
             state.go(Page.BACKUP_START)
             state.selectedFile(state.epoch, BackupOutput {
                 state.hide()
-                if (failure) throw TransferFailure("写入失败")
+                if (failure) throw TransferFailure(TransferFailure.Reason.BACKUP_WRITE)
             })
             state.authorizeBackup(state.automatic)
             settle()
@@ -307,7 +309,7 @@ class BackupStateTest {
             settle()
             state.resume()
             assertEquals(if (failure) Page.BACKUP_START else Page.BACKUP_DONE, state.page)
-            assertEquals(if (failure) "写入失败" else null, state.error)
+            assertEquals(if (failure) Res.string.transfer_backup_write else null, state.error)
             state.back()
             assertEquals(Page.SETTINGS, state.page)
         }

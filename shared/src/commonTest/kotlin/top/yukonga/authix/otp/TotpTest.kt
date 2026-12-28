@@ -36,8 +36,8 @@ class TotpTest {
         assertEquals(30, otp.remainingSeconds(30_000))
         assertEquals("755224", otp.codeAt(2_950))
         assertEquals(28, otp.remainingSeconds(2_950))
-        assertFailsWith<IllegalArgumentException> { otp.codeAt(-1) }
-        assertFailsWith<IllegalArgumentException> { otp.remainingSeconds(-1) }
+        assertFailsWith<InputFailure> { otp.codeAt(-1) }
+        assertFailsWith<InputFailure> { otp.remainingSeconds(-1) }
     }
 
     @Test fun sameInstantAcrossTimeZonesPreservesLeadingZeros() = runTest {
@@ -62,15 +62,15 @@ class TotpTest {
     }
 
     @Test fun manualEntryRejectsInvalidFieldsAndRedactsAccount() {
-        assertFailsWith<IllegalArgumentException> { Otp("", "  ", secret) }
-        assertFailsWith<IllegalArgumentException> { Otp("", "a\n", secret) }
-        assertFailsWith<IllegalArgumentException> { Otp("\u0085", "a", secret) }
-        assertFailsWith<IllegalArgumentException> { Otp("x".repeat(513), "a", secret) }
-        assertFailsWith<IllegalArgumentException> { Otp("", "x".repeat(513), secret) }
-        assertFailsWith<IllegalArgumentException> { Otp("", "a", byteArrayOf()) }
-        assertFailsWith<IllegalArgumentException> { Otp("", "a", ByteArray(1025)) }
-        assertFailsWith<IllegalArgumentException> { Otp("", "a", secret, digits = 7) }
-        assertFailsWith<IllegalArgumentException> { Otp("", "a", secret, period = 0) }
+        assertFailsWith<InputFailure> { Otp("", "  ", secret) }
+        assertFailsWith<InputFailure> { Otp("", "a\n", secret) }
+        assertFailsWith<InputFailure> { Otp("\u0085", "a", secret) }
+        assertFailsWith<InputFailure> { Otp("x".repeat(513), "a", secret) }
+        assertFailsWith<InputFailure> { Otp("", "x".repeat(513), secret) }
+        assertFailsWith<InputFailure> { Otp("", "a", byteArrayOf()) }
+        assertFailsWith<InputFailure> { Otp("", "a", ByteArray(1025)) }
+        assertFailsWith<InputFailure> { Otp("", "a", secret, digits = 7) }
+        assertFailsWith<InputFailure> { Otp("", "a", secret, period = 0) }
         assertEquals("Otp", Otp("公司:服务", "测试:账户", secret).toString())
     }
 }

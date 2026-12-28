@@ -7,6 +7,7 @@ import kotlinx.coroutines.*
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
+import top.yukonga.authix.resources.*
 import top.yukonga.authix.security.AndroidPreferences
 import top.yukonga.authix.security.DeviceBinding
 import top.yukonga.authix.security.DeviceUnlock
@@ -52,42 +53,47 @@ class AccountFlowTest {
             }
             compose.setContent { AuthixApp(state, device, transfers, inMultiWindow = false) }
             compose.runOnIdle { state.start(); state.resume() }
-            awaitText("创建保险库")
-            compose.onNodeWithText("跳过应用锁").performScrollTo().performClick()
-            compose.onNodeWithText("取消").performClick()
-            enter("设置软件密码", "SampleTestPassword")
-            enter("确认软件密码", "SampleTestPassword")
-            compose.onNodeWithText("创建保险库").performClick()
-            awaitText("还没有账户")
-            compose.onNodeWithContentDescription("添加账户").performClick()
-            compose.onNodeWithText("手动输入").performClick()
-            enter("账户名称", "AccountTest")
-            enter("密钥（Base32）", "JBSWY3DPEHPK3PXP")
+            awaitText(label(Res.string.create_vault))
+            compose.onNodeWithText(label(Res.string.skip_lock)).performScrollTo().performClick()
+            compose.onNodeWithText(label(Res.string.cancel)).performClick()
+            enter(label(Res.string.password_create), "SampleTestPassword")
+            enter(label(Res.string.password_confirm), "SampleTestPassword")
+            compose.onNodeWithText(label(Res.string.create_vault)).performClick()
+            awaitText(label(Res.string.account_empty))
+            compose.onNodeWithContentDescription(label(Res.string.account_add)).performClick()
+            compose.onNodeWithText(label(Res.string.account_manual)).performClick()
+            enter(label(Res.string.account_name), "AccountTest")
+            enter(label(Res.string.account_key), "JBSWY3DPEHPK3PXP")
             compose.runOnIdle { state.hide() }
             compose.onNodeWithText("AccountTest").assertDoesNotExist()
             compose.runOnIdle { state.resume() }
             awaitText("AccountTest")
-            compose.onNodeWithText("保存").performScrollTo().performClick()
+            compose.onNodeWithText(label(Res.string.save)).performScrollTo().performClick()
             awaitText("AccountTest")
             compose.onNodeWithText("AccountTest").performClick()
             compose.waitUntil(5_000) { copied.isNotEmpty() }
             assertEquals(6, copied.length)
-            compose.onNodeWithContentDescription("管理账户").performClick()
-            compose.onNodeWithText("删除账户").performScrollTo().performClick()
-            compose.onNodeWithText("取消").performClick()
-            compose.onNodeWithContentDescription("返回").performClick()
+            compose.onNodeWithContentDescription(label(Res.string.account_manage)).performClick()
+            compose.onNodeWithText(label(Res.string.account_delete)).performScrollTo().performClick()
+            compose.onNodeWithText(label(Res.string.cancel)).performClick()
+            compose.onNodeWithContentDescription(label(Res.string.back)).performClick()
             awaitText("AccountTest")
-            compose.onNodeWithContentDescription("设置").performClick()
-            awaitText("更改软件密码")
-            compose.onNodeWithText("更改软件密码").performClick()
-            awaitText("当前软件密码")
-            compose.onNodeWithContentDescription("返回").performClick()
-            awaitText("立即锁定")
-            compose.onNodeWithText("立即锁定").performClick()
-            awaitText("解锁")
+            compose.onNodeWithContentDescription(label(Res.string.settings)).performClick()
+            awaitText(label(Res.string.change_password))
+            compose.onNodeWithText(label(Res.string.change_password)).performClick()
+            awaitText(label(Res.string.password_current))
+            compose.onNodeWithContentDescription(label(Res.string.back)).performClick()
+            awaitText(label(Res.string.lock_now))
+            compose.onNodeWithText(label(Res.string.lock_now)).performScrollTo().performClick()
+            awaitText(label(Res.string.unlock))
             compose.onNodeWithText("AccountTest").assertDoesNotExist()
-            enter("软件密码", "SampleTestPassword")
-            compose.onNodeWithText("解锁").performClick()
+            val password = compose.onNode(hasContentDescription(label(Res.string.password_label)) and hasSetTextAction())
+            password.assertIsNotFocused()
+            compose.runOnIdle { state.hide(); state.leave() }
+            compose.runOnIdle { state.resume() }
+            password.assertIsFocused()
+            password.performTextInput("SampleTestPassword")
+            compose.onNodeWithText(label(Res.string.unlock)).performClick()
             awaitText("AccountTest")
         } finally {
             scope.cancel()

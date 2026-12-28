@@ -10,6 +10,7 @@ import top.yukonga.authix.accounts.AccountCodec
 import top.yukonga.authix.accounts.InvalidAccounts
 import top.yukonga.authix.crypto.Crypto
 import top.yukonga.authix.transfer.TransferFailure
+import top.yukonga.authix.transfer.TransferFailure.Reason
 import top.yukonga.authix.vault.useKey
 
 /**
@@ -25,16 +26,12 @@ object BackupV1 {
     private const val MIN_BYTES = HEADER_SIZE + Crypto.OVERHEAD + 8 // Empty account list
     const val MAX_BYTES = HEADER_SIZE + Crypto.OVERHEAD + AccountCodec.MAX_BYTES
 
-    private const val INVALID = "备份文件已损坏或格式不受支持，请检查文件。"
-    private const val ENCRYPT = "无法加密备份，请检查备份口令后重试。"
-    private const val DECRYPT = "备份口令不正确或文件已损坏，请检查后重试。"
-
     suspend fun encode(accounts: List<Account>, password: String): ByteArray = withContext(Dispatchers.Default) {
         val payload = encodeAccounts(accounts)
         try {
-            val salt = crypto(ENCRYPT) { Crypto.random(SALT_SIZE) }
+            val salt = crypto(Reason.BACKUP_ENCRYPT) { Crypto.random(SALT_SIZE) }
             val header = header(payload.size + Crypto.OVERHEAD, salt)
-            val sealed = crypto(ENCRYPT) {
+            val sealed = crypto(Reason.BACKUP_ENCRYPT) {
                 Crypto.derive(password, salt).useKey { key ->
                     ensureActive()
                     Crypto.seal(key, payload, header)
@@ -52,13 +49,13 @@ object BackupV1 {
         var unclaimed: List<Account>? = null
         try {
             withContext(Dispatchers.Default) {
-                if (data.size !in MIN_BYTES..MAX_BYTES) throw TransferFailure(INVALID)
+                if (data.size !in MIN_BYTES..MAX_BYTES) throw TransferFailure(Reason.BACKUP_INVALID)
                 val salt = data.copyOfRange(SALT_OFFSET, HEADER_SIZE)
                 // Reconstruct the only legal header from the actual size and fixed v1
                 // cost. Never use file-supplied lengths or work factors for allocation/KDF.
                 val header = header(data.size - HEADER_SIZE, salt)
-                if (header.indices.any { data[it] != header[it] }) throw TransferFailure(INVALID)
-                val payload = crypto(DECRYPT) {
+                if (header.indices.any { data[it] != header[it] }) throw TransferFailure(Reason.BACKUP_INVALID)
+                val payload = crypto(Reason.BACKUP_DECRYPT) {
                     Crypto.derive(password, salt).useKey { key ->
                         ensureActive()
                         Crypto.open(key, data.copyOfRange(HEADER_SIZE, data.size), header)
@@ -68,7 +65,7 @@ object BackupV1 {
                     ensureActive()
                     unclaimed = AccountCodec.decode(payload)
                 } catch (_: InvalidAccounts) {
-                    throw TransferFailure(INVALID)
+                    throw TransferFailure(Reason.BACKUP_INVALID)
                 } finally {
                     payload.fill(0)
                 }
@@ -94,27 +91,27 @@ object BackupV1 {
         // AccountCodec writes IDs as 16 raw bytes and rejects duplicates on read.
         // Don't produce a backup that cannot round-trip those IDs.
         if (accounts.size > AccountCodec.MAX_COUNT) {
-            throw TransferFailure("备份最多包含 ${AccountCodec.MAX_COUNT} 个账户，请减少账户数量后重试。")
+            throw TransferFailure(Reason.BACKUP_COUNT_LIMIT)
         }
         val ids = mutableSetOf<String>()
         for (account in accounts) {
             val id = account.id
             if (id.length != 32 || id.any { it !in '0'..'9' && it !in 'a'..'f' } || !ids.add(id)) {
-                throw TransferFailure("账户标识重复或格式无效。请检查来源，或逐个迁出账户。")
+                throw TransferFailure(Reason.BACKUP_INVALID_IDS)
             }
         }
         return try {
             AccountCodec.encode(accounts)
         } catch (_: InvalidAccounts) {
-            throw TransferFailure("账户数据超出备份容量，请减少账户数量或缩短账户信息后重试。")
+            throw TransferFailure(Reason.BACKUP_SIZE_LIMIT)
         }
     }
 
-    private inline fun <T> crypto(message: String, operation: () -> T): T = try {
+    private inline fun <T> crypto(reason: Reason, operation: () -> T): T = try {
         operation()
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (_: Exception) {
-        throw TransferFailure(message)
+        throw TransferFailure(reason)
     }
 }

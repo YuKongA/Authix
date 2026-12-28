@@ -2,6 +2,8 @@ package top.yukonga.authix.transfer.google
 
 import top.yukonga.authix.crypto.Algorithm
 import top.yukonga.authix.transfer.TransferFailure
+import top.yukonga.authix.transfer.TransferFailure.Reason
+import top.yukonga.authix.transfer.google.MigrationRejection.Reason as Rejection
 import kotlin.io.encoding.Base64
 import kotlin.test.*
 
@@ -17,6 +19,12 @@ class MigrationBatchTest {
     private val header = "100118012000"
     private fun uri(hex: String) = prefix + Base64.encode(hex.hexToByteArray())
     private fun record(fields: String) = "0a" + (fields.length / 2).toString(16).padStart(2, '0') + fields
+    private fun rejected(input: String, expected: Reason, batch: MigrationBatch = MigrationBatch()) {
+        val failure = assertFailsWith<TransferFailure> { batch.add(input) }
+        assertEquals(expected, failure.reason)
+        assertNull(failure.cause)
+    }
+
     private fun progress(result: MigrationResult) {
         assertIs<MigrationResult.Progress>(result)
         assertEquals(1, result.received)
@@ -53,9 +61,9 @@ class MigrationBatchTest {
         val batch = MigrationBatch()
         progress(batch.add(first))
         progress(batch.add(first.replace("==", "%3d%3d")))
-        for (metadata in listOf("100118022001282b", "100118032001282a", "100118022000282a")) {
-            assertFailsWith<TransferFailure> { batch.add(uri(record(token) + metadata)) }
-        }
+        rejected(uri(record(token) + "100118022001282b"), Reason.MIGRATION_BATCH_MISMATCH, batch)
+        rejected(uri(record(token) + "100118032001282a"), Reason.MIGRATION_BATCH_MISMATCH, batch)
+        rejected(uri(record(token) + "100118022000282a"), Reason.MIGRATION_PAGE_CONFLICT, batch)
         val result = assertIs<MigrationResult.Complete>(batch.add(last))
         assertEquals(listOf("account", "account_bis"), result.accounts.map { it.otp.name })
     }
@@ -89,9 +97,29 @@ class MigrationBatchTest {
         val page = uri(records.joinToString("") { record(it) } + header)
         val result = assertIs<MigrationResult.Complete>(MigrationBatch().add(page))
         assertEquals("a", result.accounts.single().otp.name)
-        assertEquals(6, result.rejected.size)
-        assertEquals("第 1 页第 2 项：不支持基于计数器的 HOTP。", result.rejected.first())
-        assertEquals("第 1 页第 7 项：账户名称、服务或密钥无效。", result.rejected.last())
+        assertEquals(
+            listOf(
+                MigrationRejection(1, 2, Rejection.HOTP),
+                MigrationRejection(1, 3, Rejection.ALGORITHM),
+                MigrationRejection(1, 4, Rejection.DIGITS),
+                MigrationRejection(1, 5, Rejection.NOT_TOTP),
+                MigrationRejection(1, 6, Rejection.NOT_TOTP),
+                MigrationRejection(1, 7, Rejection.INVALID_ACCOUNT),
+            ),
+            result.rejected,
+        )
+    }
+
+    @Test fun rejectedItemsUseExportPositionsRatherThanScanOrder() {
+        val batch = MigrationBatch()
+        val secondPage = record(token) + record(token.dropLast(4)) + "100118022001282a"
+        progress(batch.add(uri(secondPage)))
+        val firstPage = record(token.replace("2001", "2004")) + "100118022000282a"
+        val result = assertIs<MigrationResult.Complete>(batch.add(uri(firstPage)))
+        assertEquals(
+            listOf(MigrationRejection(1, 1, Rejection.ALGORITHM), MigrationRejection(2, 2, Rejection.NOT_TOTP)),
+            result.rejected,
+        )
     }
 
     @Test fun malformedUriAndBase64HaveOneSanitizedDiagnostic() {
@@ -100,11 +128,9 @@ class MigrationBatchTest {
             prefix + "ABCD%", prefix + "ABCD%0G", prefix + "A?AA", prefix + "AA==AAAA",
             first.dropLast(1), first.dropLast(3) + "h==", first.replace("==", "%253D%253D"),
         )) {
-            val failure = assertFailsWith<TransferFailure> { MigrationBatch().add(input) }
-            assertEquals("迁移码损坏或格式无效，请重新扫描。", failure.description)
-            assertNull(failure.cause)
+            rejected(input, Reason.MIGRATION_INVALID)
         }
-        assertFailsWith<TransferFailure> { MigrationBatch().add(prefix + "A".repeat(4096)) }
+        rejected(prefix + "A".repeat(4096), Reason.MIGRATION_SIZE_LIMIT)
     }
 
     @Test fun malformedWireAfterValidRecordsCannotCompleteOrPolluteTheBatch() {
@@ -116,8 +142,7 @@ class MigrationBatchTest {
             record("0a04ff"), record("1201ff"), record(token + "0a0198"), record(token + "4000"),
             record(token + "3080"), record("208180808010"),
         )) {
-            val failure = assertFailsWith<TransferFailure> { batch.add(uri(valid + suffix)) }
-            assertEquals("迁移码损坏或格式无效，请重新扫描。", failure.description)
+            rejected(uri(valid + suffix), Reason.MIGRATION_INVALID, batch)
         }
         val result = assertIs<MigrationResult.Complete>(batch.add(last))
         assertEquals(listOf("account", "account_bis"), result.accounts.map { it.otp.name })
@@ -125,13 +150,17 @@ class MigrationBatchTest {
 
     @Test fun invalidOrUnboundedMetadataIsNotAccepted() {
         val entry = record(token)
-        for (metadata in listOf(
-            "18012000", "100218012000", "10012000", "100118002000", "100118012001", "100118022000",
-            "10011881012000282a", "100118022000288080808010", "10011802200028ffffffffffffffffff02",
-        )) {
-            assertFailsWith<TransferFailure> { MigrationBatch().add(uri(entry + metadata)) }
+        for (metadata in listOf("18012000", "100218012000")) {
+            rejected(uri(entry + metadata), Reason.MIGRATION_VERSION)
         }
-        assertFailsWith<TransferFailure> { MigrationBatch().add(uri(header)) }
-        assertFailsWith<TransferFailure> { MigrationBatch().add(uri(entry.repeat(33) + header)) }
+        for (metadata in listOf(
+            "10012000", "100118002000", "100118012001", "100118022000",
+            "100118022000288080808010", "10011802200028ffffffffffffffffff02",
+        )) {
+            rejected(uri(entry + metadata), Reason.MIGRATION_INVALID)
+        }
+        rejected(uri(header), Reason.MIGRATION_INVALID)
+        rejected(uri(entry + "10011881012000282a"), Reason.MIGRATION_PAGE_LIMIT)
+        rejected(uri(entry.repeat(33) + header), Reason.MIGRATION_ACCOUNT_LIMIT)
     }
 }

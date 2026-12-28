@@ -2,15 +2,18 @@ package top.yukonga.authix.transfer
 
 import top.yukonga.authix.accounts.Account
 import top.yukonga.authix.otp.Otp
+import top.yukonga.authix.transfer.TransferFailure.Reason
+import top.yukonga.authix.transfer.google.MigrationRejection
 
 /** The preview owns all incoming secrets up to commit. Existing records are borrowed. */
 class ImportPreview(
-    val source: String,
+    val source: Source,
     private val original: List<Account>,
     incoming: List<Account>,
-    val rejected: List<String> = emptyList(),
+    val rejected: List<MigrationRejection> = emptyList(),
     val freshRestore: Boolean = false,
 ) {
+    enum class Source { BACKUP, GOOGLE, QR }
     enum class Match { NEW, SAME, CONFLICT }
     class Row(val account: Account, val match: Match)
 
@@ -40,9 +43,9 @@ class ImportPreview(
     }
 
     fun merge(current: List<Account>, conflicts: Set<String>): List<Account> {
-        if (original !== current) throw TransferFailure("账户已更改，请重新导入并确认。")
+        if (original !== current) throw TransferFailure(Reason.ACCOUNTS_CHANGED)
         val added = rows.filter { it.match == Match.NEW || it.match == Match.CONFLICT && it.account.id in conflicts }
-        if (added.isEmpty()) throw TransferFailure("没有选中可导入的账户。")
+        if (added.isEmpty()) throw TransferFailure(Reason.NO_ACCOUNTS_SELECTED)
         return current + added.map { it.account }
     }
 
@@ -54,5 +57,3 @@ class ImportPreview(
     private fun Otp.sameToken(other: Otp): Boolean = algorithm == other.algorithm && digits == other.digits &&
         period == other.period && secret.contentEquals(other.secret)
 }
-
-class TransferFailure(val description: String) : Exception(description)

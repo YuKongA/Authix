@@ -3,12 +3,15 @@ package top.yukonga.authix.accounts
 import top.yukonga.authix.crypto.Algorithm
 import top.yukonga.authix.crypto.Crypto
 import top.yukonga.authix.otp.Base32
+import top.yukonga.authix.otp.InputFailure
+import top.yukonga.authix.otp.InputFailure.Reason
 import top.yukonga.authix.otp.Otp
 import top.yukonga.authix.otp.codeAt
+import top.yukonga.authix.otp.requireInput
 
 class Account(val otp: Otp, val group: String = "", val id: String = Crypto.random(16).toHexString()) {
     init {
-        require(group.length <= 128 && group.none { it.isISOControl() }) { "分组名称最多 128 个字符，不能包含控制字符。" }
+        requireInput(group.length <= 128 && group.none { it.isISOControl() }, Reason.INVALID_GROUP)
     }
 
     fun matches(query: String, selectedGroup: String?) =
@@ -23,7 +26,7 @@ class Account(val otp: Otp, val group: String = "", val id: String = Crypto.rand
             algorithm: Algorithm, digits: Int, period: String,
         ): Account {
             val seconds = period.toIntOrNull()
-            require(seconds != null && seconds > 0 && period.all { it in '0'..'9' }) { "请输入正整数秒数。" }
+            if (seconds == null || seconds <= 0 || !period.all { it in '0'..'9' }) throw InputFailure(Reason.INVALID_PERIOD)
             val bytes = if (previous != null && secret.isEmpty()) previous.otp.secret.copyOf()
             else Base32.decode(secret.filterNot { it == ' ' })
             return try {

@@ -13,6 +13,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
+import top.yukonga.authix.accounts.AccountCodec
+import top.yukonga.authix.resources.*
 import top.yukonga.miuix.kmp.basic.*
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -51,11 +55,11 @@ internal fun SecretField(label: String, state: TextFieldState, enabled: Boolean 
 }
 
 @Composable
-internal fun SecretInput(label: String, state: TextFieldState, enabled: Boolean) {
+internal fun SecretInput(label: String, state: TextFieldState, enabled: Boolean, modifier: Modifier = Modifier) {
     BasicSecureTextField(
         state = state,
         enabled = enabled,
-        modifier = Modifier.fillMaxWidth().semantics { contentDescription = label },
+        modifier = modifier.fillMaxWidth().semantics { contentDescription = label },
         textStyle = MiuixTheme.textStyles.main.copy(color = MiuixTheme.colorScheme.onSurface),
         cursorBrush = SolidColor(MiuixTheme.colorScheme.primary),
         decorator = { field ->
@@ -74,18 +78,23 @@ internal fun Hint(text: String) {
 }
 
 @Composable
-internal fun ErrorText(message: String?) {
-    if (message != null) Text(message, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MiuixTheme.colorScheme.error)
+internal fun ErrorText(message: StringResource?) {
+    if (message == null) return
+    val text = when (message) {
+        Res.string.vault_count_limit, Res.string.transfer_backup_count_limit -> stringResource(message, AccountCodec.MAX_COUNT)
+        else -> stringResource(message)
+    }
+    Text(text, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MiuixTheme.colorScheme.error)
 }
 
 @Composable
 internal fun Primary(label: String, busy: Boolean, action: () -> Unit) {
-    TextButton(if (busy) "处理中…" else label, action, Modifier.fillMaxWidth(), enabled = !busy,
+    TextButton(if (busy) stringResource(Res.string.working) else label, action, Modifier.fillMaxWidth(), enabled = !busy,
         colors = ButtonDefaults.textButtonColorsPrimary())
 }
 
-internal fun passwordError(password: String, confirmation: String): String? = when {
-    password.isBlank() || password.length < 8 -> "请输入至少 8 个字符，建议使用较长的独立口令。"
-    password != confirmation -> "两次输入不一致，请重新确认。"
+internal fun passwordError(password: String, confirmation: String): StringResource? = when {
+    password.isBlank() || password.length < 8 -> Res.string.password_short
+    password != confirmation -> Res.string.password_mismatch
     else -> null
 }

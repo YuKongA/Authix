@@ -23,6 +23,9 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -76,17 +79,17 @@ internal fun AccountsScreen(state: AuthixState, transfers: TransferHost) {
     }
     var fabFocused by remember { mutableStateOf(false) }
     GlassPage(
-        title = "验证器",
+        title = stringResource(Res.string.account_title),
         scrolled = list.canScrollBackward,
         scroll = scroll,
         modifier = background,
         barModifier = Modifier.glassSearchBarTransition(searching, blur) { searchAlpha.value },
         actions = {
             if (accounts.isNotEmpty()) {
-                BarAction(MiuixIcons.Symbol.Search, "搜索", Modifier.focusRequester(search.trigger), search::open)
+                BarAction(MiuixIcons.Symbol.Search, stringResource(Res.string.account_search), Modifier.focusRequester(search.trigger), search::open)
             }
-            if (accounts.size > 1) BarAction(MiuixIcons.Symbol.Sort1, "账户排序") { state.go(Page.REORDER) }
-            BarAction(MiuixIcons.Symbol.Settings, "设置") { state.go(Page.SETTINGS) }
+            if (accounts.size > 1) BarAction(MiuixIcons.Symbol.Sort1, stringResource(Res.string.account_reorder)) { state.go(Page.REORDER) }
+            BarAction(MiuixIcons.Symbol.Settings, stringResource(Res.string.settings)) { state.go(Page.SETTINGS) }
         },
         tabs = { bars ->
             if (groups.isNotEmpty()) {
@@ -116,7 +119,7 @@ internal fun AccountsScreen(state: AuthixState, transfers: TransferHost) {
                     .focusRequester(add.trigger).onFocusChanged { fabFocused = it.isFocused }
                     .then(if (fabFocused) Modifier.border(2.dp, MiuixTheme.colorScheme.onSurface, CircleShape) else Modifier),
             ) {
-                Symbol(MiuixIcons.Symbol.Add, "添加账户", Modifier.size(26.dp), tint = MiuixTheme.colorScheme.onPrimary)
+                Symbol(MiuixIcons.Symbol.Add, stringResource(Res.string.account_add), Modifier.size(26.dp), tint = MiuixTheme.colorScheme.onPrimary)
             }
         },
     ) { padding ->
@@ -186,7 +189,7 @@ private fun AddAccountSheet(focus: ModalFocus, state: AuthixState, host: Transfe
     val bounce = remember { mutableFloatStateOf(0f) }
     LaunchedEffect(focus.visible) { if (focus.visible) scroll.scrollTo(0) }
     GlassBottomSheet(
-        show = focus.visible, title = "添加账户", backdrop = scene, progressiveBlur = scene != null,
+        show = focus.visible, title = stringResource(Res.string.account_add), backdrop = scene, progressiveBlur = scene != null,
         scrollOffset = { scroll.value - bounce.floatValue },
         onDismissRequest = focus::dismiss,
         onDismissFinished = { focus.finishExit(returnFocus = state.page == Page.HOME) },
@@ -194,15 +197,15 @@ private fun AddAccountSheet(focus: ModalFocus, state: AuthixState, host: Transfe
         val bottom = safeInsets().only(WindowInsetsSides.Bottom)
         focus.Panel(Modifier.windowInsetsPadding(bottom), scroll, onOffsetChanged = { bounce.floatValue = it }) {
             GlassCard(Modifier.fillMaxWidth().padding(padding).padding(bottom = 12.dp)) {
-                ArrowPreference("扫描二维码", summary = "支持 Google Authenticator 批量迁入",
+                ArrowPreference(stringResource(Res.string.scan_qr), summary = stringResource(Res.string.account_scan_hint),
                     modifier = Modifier.focusRequester(focus.first), enabled = focus.visible,
                     startAction = { SheetIcon(MiuixIcons.Symbol.Scan) }, onClick = { choose(host::requestCamera) })
-                ArrowPreference("从图片识别", enabled = focus.visible,
+                ArrowPreference(stringResource(Res.string.account_scan_image), enabled = focus.visible,
                     startAction = { SheetIcon(MiuixIcons.Symbol.Image) }, onClick = { choose(host::chooseImage) })
-                ArrowPreference("手动输入", enabled = focus.visible,
+                ArrowPreference(stringResource(Res.string.account_manual), enabled = focus.visible,
                     modifier = if (state.progress != null) Modifier.focusRequester(focus.last) else Modifier,
                     startAction = { SheetIcon(MiuixIcons.Symbol.Edit) }, onClick = { choose { state.edit(null) } })
-                ArrowPreference("导入备份", enabled = focus.visible && state.progress == null,
+                ArrowPreference(stringResource(Res.string.import_backup), enabled = focus.visible && state.progress == null,
                     modifier = if (state.progress == null) Modifier.focusRequester(focus.last) else Modifier,
                     startAction = { SheetIcon(MiuixIcons.Symbol.Import) }, onClick = { choose(host::openBackup) })
             }
@@ -249,6 +252,8 @@ private fun CodeList(
             delay(1000 - now.mod(1000L))
         }
     }
+    val copyCode = stringResource(Res.string.account_copy)
+    val manage = stringResource(Res.string.account_manage)
     LazyColumn(
         modifier.widthIn(max = 660.dp).fillMaxSize().consumeWindowInsets(padding), state = list,
         overscrollEffect = null,
@@ -270,8 +275,8 @@ private fun CodeList(
                     Box(Modifier.size(84.dp).background(MiuixTheme.colorScheme.primary.copy(alpha = .1f), CircleShape), Alignment.Center) {
                         Symbol(MiuixIcons.Symbol.Key, null, Modifier.size(42.dp), tint = MiuixTheme.colorScheme.primary)
                     }
-                    Text("还没有账户", style = MiuixTheme.textStyles.subtitle, fontWeight = FontWeight.Medium)
-                    Hint("点右下角的加号，添加第一个验证码。")
+                    Text(stringResource(Res.string.account_empty), style = MiuixTheme.textStyles.subtitle, fontWeight = FontWeight.Medium)
+                    Hint(stringResource(Res.string.account_empty_hint))
                 } else {
                     Hint(stringResource(Res.string.account_no_matches))
                     TextButton(stringResource(Res.string.account_clear_filters), onClear)
@@ -280,7 +285,10 @@ private fun CodeList(
         }
         items(accounts, key = { it.id }) { account ->
             val otp = account.otp
-            Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
+            Card(modifier = Modifier.fillMaxWidth().semantics {
+                onClick(label = copyCode, action = null)
+                onLongClick(label = manage, action = null)
+            }, insideMargin = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
                 onClick = { if (active) state.copy(account) },
                 onLongPress = { if (active) state.edit(account.id) }, showIndication = true) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -290,7 +298,7 @@ private fun CodeList(
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     IconButton({ if (active) state.edit(account.id) }, Modifier.size(48.dp)) {
-                        Symbol(MiuixIcons.Symbol.More, "管理账户", Modifier.size(24.dp), tint = MiuixTheme.colorScheme.onSurface)
+                        Symbol(MiuixIcons.Symbol.More, manage, Modifier.size(24.dp), tint = MiuixTheme.colorScheme.onSurface)
                     }
                 }
                 CodeLine(otp, tick)

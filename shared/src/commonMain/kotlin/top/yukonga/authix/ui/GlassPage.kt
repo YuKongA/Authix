@@ -13,6 +13,9 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import org.jetbrains.compose.resources.stringResource
+import top.yukonga.authix.resources.Res
+import top.yukonga.authix.resources.back
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
@@ -51,7 +54,7 @@ internal fun GlassPage(
     scrolled: Boolean,
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
-    backLabel: String = "返回",
+    backLabel: String = stringResource(Res.string.back),
     barModifier: Modifier = Modifier,
     scroll: ScrollBehavior? = null,
     actions: @Composable RowScope.() -> Unit = {},

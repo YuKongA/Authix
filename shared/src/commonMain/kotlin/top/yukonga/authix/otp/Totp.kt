@@ -2,6 +2,7 @@ package top.yukonga.authix.otp
 
 import top.yukonga.authix.crypto.Algorithm
 import top.yukonga.authix.crypto.Crypto
+import top.yukonga.authix.otp.InputFailure.Reason
 
 internal const val MAX_SECRET_BYTES = 1024
 
@@ -14,21 +15,19 @@ class Otp(
     val period: Int = 30,
 ) {
     init {
-        require(name.isNotBlank()) { "请输入账户名称" }
-        require(issuer.length <= 512 && name.length <= 512) { "服务和账户名称各不能超过 512 个字符" }
-        require(issuer.none { it.isISOControl() } && name.none { it.isISOControl() }) {
-            "服务和账户名称不能包含控制字符"
-        }
-        require(secret.size in 1..MAX_SECRET_BYTES) { "密钥长度须为 1 至 1024 字节" }
-        require(digits == 6 || digits == 8) { "验证码只能是 6 位或 8 位" }
-        require(period > 0) { "验证码周期须为正整数秒" }
+        requireInput(name.isNotBlank(), Reason.ACCOUNT_REQUIRED)
+        requireInput(issuer.length <= 512 && name.length <= 512, Reason.NAME_TOO_LONG)
+        requireInput(issuer.none { it.isISOControl() } && name.none { it.isISOControl() }, Reason.NAME_CONTROL_CHARACTER)
+        requireInput(secret.size in 1..MAX_SECRET_BYTES, Reason.INVALID_KEY_LENGTH)
+        requireInput(digits == 6 || digits == 8, Reason.INVALID_DIGITS)
+        requireInput(period > 0, Reason.INVALID_PERIOD)
     }
 
     override fun toString(): String = "Otp"
 }
 
 private fun unixSeconds(epochMillis: Long): Long {
-    require(epochMillis >= 0) { "系统时间早于 1970 年，请校准时间" }
+    requireInput(epochMillis >= 0, Reason.CLOCK_BEFORE_EPOCH)
     return epochMillis / 1000
 }
 

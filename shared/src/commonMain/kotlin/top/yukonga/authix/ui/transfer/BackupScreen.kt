@@ -42,8 +42,8 @@ internal fun BackupScreen(page: Page, state: AuthixState, device: DeviceUnlock, 
                 Hint(stringResource(Res.string.transfer_restore_hint))
                 SecretField(stringResource(Res.string.transfer_backup_password), password, !state.busy)
                 ErrorText(state.error)
-                Primary("预览备份", state.busy) {
-                    if (password.text.isEmpty()) state.error = "请输入备份口令。"
+                Primary(stringResource(Res.string.transfer_preview_backup), state.busy) {
+                    if (password.text.isEmpty()) state.error = Res.string.transfer_enter_backup_password
                     else {
                         focus.clearFocus()
                         state.restore(password.text.toString())

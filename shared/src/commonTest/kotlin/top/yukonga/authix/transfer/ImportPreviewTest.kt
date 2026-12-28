@@ -2,6 +2,8 @@ package top.yukonga.authix.transfer
 
 import top.yukonga.authix.accounts.Account
 import top.yukonga.authix.otp.Otp
+import top.yukonga.authix.transfer.ImportPreview.Source
+import top.yukonga.authix.transfer.TransferFailure.Reason
 import kotlin.test.*
 
 class ImportPreviewTest {
@@ -10,7 +12,7 @@ class ImportPreviewTest {
     @Test fun mergeSkipsExactAndPreservesChosenConflicts() {
         val local = listOf(account("local"))
         val incoming = listOf(account("local"), account("local", 9), account("new"), account("new"))
-        val preview = ImportPreview("test", local, incoming)
+        val preview = ImportPreview(Source.GOOGLE, local, incoming)
         assertEquals(listOf(local[0], incoming[2]), preview.merge(local, emptySet()))
         val selected = preview.merge(local, setOf(incoming[0].id, incoming[1].id))
         assertEquals(listOf(local[0], incoming[1], incoming[2]), selected)
@@ -22,11 +24,13 @@ class ImportPreviewTest {
 
     @Test fun changesAfterPreviewRequireASecondReview() {
         val before = listOf(account("original"))
-        val preview = ImportPreview("test", before, listOf(account("new")))
-        assertFailsWith<TransferFailure> { preview.merge(before + account("new"), emptySet()) }
+        val preview = ImportPreview(Source.QR, before, listOf(account("new")))
+        val changed = assertFailsWith<TransferFailure> { preview.merge(before + account("new"), emptySet()) }
+        assertEquals(Reason.ACCOUNTS_CHANGED, changed.reason)
         val current = listOf(Account(Otp("", "different", byteArrayOf(2)), id = before.first().id))
-        val collision = ImportPreview("test", before, current)
-        assertFailsWith<TransferFailure> { collision.merge(before, emptySet()) }
+        val collision = ImportPreview(Source.BACKUP, before, current)
+        val unselected = assertFailsWith<TransferFailure> { collision.merge(before, emptySet()) }
+        assertEquals(Reason.NO_ACCOUNTS_SELECTED, unselected.reason)
         val merged = collision.merge(before, setOf(collision.rows.single().account.id))
         assertNotEquals(merged[0].id, merged[1].id)
     }

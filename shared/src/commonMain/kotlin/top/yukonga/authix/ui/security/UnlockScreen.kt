@@ -18,9 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
-import top.yukonga.authix.resources.Res
-import top.yukonga.authix.resources.app_name
-import top.yukonga.authix.resources.mark
+import top.yukonga.authix.resources.*
 import top.yukonga.authix.security.DeviceBinding
 import top.yukonga.authix.security.DeviceUnlock
 import top.yukonga.authix.transfer.TransferHost
@@ -60,19 +58,19 @@ internal fun UnlockScreen(page: Page, state: AuthixState, device: DeviceUnlock, 
                 Text(stringResource(Res.string.app_name), fontWeight = FontWeight.SemiBold, fontSize = 34.sp)
                 if (page == Page.LOADING) {
                     ErrorText(state.error)
-                    if (state.error != null) Primary("重试", state.busy, state::start)
+                    if (state.error != null) Primary(stringResource(Res.string.retry), state.busy, state::start)
                     return@Column
                 }
                 if (page == Page.CREATE) {
                     if (state.fileWaiting) ResumeFile(state)
                     else {
                         ProtectionOptions(page, state, device, skip, backdrop)
-                        TextButton("从备份还原", host::openBackup, Modifier.fillMaxWidth(), enabled = !state.busy)
+                        TextButton(stringResource(Res.string.restore_backup), host::openBackup, Modifier.fillMaxWidth(), enabled = !state.busy)
                     }
                 } else {
-                    Text("解锁保险库以查看验证码", style = MiuixTheme.textStyles.footnote1,
+                    Text(stringResource(Res.string.unlock_hint), style = MiuixTheme.textStyles.footnote1,
                         textAlign = TextAlign.Center, color = colors.onSurfaceVariantSummary)
-                    Authorization(state, device, "解锁", backdrop, state::unlock)
+                    Authorization(state, device, stringResource(Res.string.unlock), backdrop, state::unlock)
                 }
             }
         }
@@ -80,8 +78,14 @@ internal fun UnlockScreen(page: Page, state: AuthixState, device: DeviceUnlock, 
 }
 
 private val delays = listOf(0L, 30_000L, 60_000L)
-private val delayLabels = listOf("立即", "30 秒", "1 分钟")
-private val modes = Appearance.entries.map { it.label }
+private val delayLabels = listOf(Res.string.lock_immediately, Res.string.lock_30_seconds, Res.string.lock_1_minute)
+private val modes = Appearance.entries.map {
+    when (it) {
+        Appearance.SYSTEM -> Res.string.theme_system
+        Appearance.LIGHT -> Res.string.theme_light
+        Appearance.DARK -> Res.string.theme_dark
+    }
+}
 
 @Composable
 private fun DevicePreference(state: AuthixState, device: DeviceUnlock, configured: Boolean) {
@@ -90,20 +94,20 @@ private fun DevicePreference(state: AuthixState, device: DeviceUnlock, configure
     if (configured && status != DeviceBinding.READY) {
         val invalid = status == DeviceBinding.INVALIDATED
         val summary = when {
-            status == null -> "正在检查设备密钥…"
-            !invalid -> "系统验证暂不可用，仍可使用软件密码"
-            !available -> "设备密钥已失效。请先在系统设置中启用锁屏，再回来重新绑定。"
-            else -> "设备密钥已失效。请用软件密码和当前锁屏重新验证。"
+            status == null -> stringResource(Res.string.device_check)
+            !invalid -> stringResource(Res.string.device_fallback)
+            !available -> stringResource(Res.string.device_rebind_after_lock)
+            else -> stringResource(Res.string.device_rebind_hint)
         }
-        ArrowPreference(if (invalid) "重新绑定设备解锁" else "设备解锁", summary = summary,
+        ArrowPreference(stringResource(if (invalid) Res.string.device_rebind else Res.string.device_unlock), summary = summary,
             enabled = invalid && available && !state.busy, onClick = { state.go(Page.ENABLE) })
         if (status != null) {
-            ArrowPreference("移除设备解锁", summary = "保留软件密码", enabled = !state.busy,
+            ArrowPreference(stringResource(Res.string.device_remove), summary = stringResource(Res.string.device_keep_password), enabled = !state.busy,
                 onClick = { state.disable(device) })
         }
     } else {
-        SwitchPreference(configured && available, { if (it) state.go(Page.ENABLE) else state.disable(device) }, "设备解锁",
-            summary = if (available) "指纹、强生物识别或系统锁屏密码" else "请先在系统设置中启用锁屏并确认可用",
+        SwitchPreference(configured && available, { if (it) state.go(Page.ENABLE) else state.disable(device) }, stringResource(Res.string.device_unlock),
+            summary = stringResource(if (available) Res.string.device_unlock_hint else Res.string.device_lock_needed),
             enabled = available && !state.busy)
     }
 }
@@ -114,49 +118,49 @@ internal fun SecurityScreen(page: Page, state: AuthixState, device: DeviceUnlock
     if (page == Page.SETTINGS) {
         val scene = LocalPageBackdrop.current
         val shaders = isRuntimeShaderSupported()
-        Form("设置", state::back, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 12.dp)) {
-            PreferenceGroup("安全") {
+        Form(stringResource(Res.string.settings), state::back, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 12.dp)) {
+            PreferenceGroup(stringResource(Res.string.security)) {
                 if (mode == Protection.AUTOMATIC) {
-                    ArrowPreference("开启应用锁", summary = "本机已加密，打开应用无需验证", onClick = { state.go(Page.LOCK_SETUP) })
+                    ArrowPreference(stringResource(Res.string.enable_app_lock), summary = stringResource(Res.string.lock_off_hint), onClick = { state.go(Page.LOCK_SETUP) })
                 } else {
                     if (mode.hasPassword) {
                         DevicePreference(state, device, mode.hasDevice)
                     }
-                    ArrowPreference(if (mode.hasPassword) "更改软件密码" else "设置备用软件密码",
-                        summary = if (mode.hasPassword) null else "当前仅使用设备锁屏。移除锁屏前请先设置备用密码。",
+                    ArrowPreference(stringResource(if (mode.hasPassword) Res.string.change_password else Res.string.add_password),
+                        summary = if (mode.hasPassword) null else stringResource(Res.string.add_password_hint),
                         onClick = { state.go(Page.PASSWORD) }, enabled = !state.busy)
                     GlassDropdownPreference(
-                        title = "离开应用后自动锁定", items = delayLabels,
+                        title = stringResource(Res.string.lock_delay), items = delayLabels.map { stringResource(it) },
                         selectedIndex = delays.indexOf(state.timeout), backdrop = scene,
                         onSelectedIndexChange = { state.setLockDelay(delays[it]) },
                     )
-                    ArrowPreference("立即锁定", onClick = state::lock)
-                    ArrowPreference("关闭应用锁", onClick = { state.go(Page.REMOVE_LOCK) }, enabled = !state.busy)
+                    ArrowPreference(stringResource(Res.string.lock_now), onClick = state::lock)
+                    ArrowPreference(stringResource(Res.string.disable_app_lock), onClick = { state.go(Page.REMOVE_LOCK) }, enabled = !state.busy)
                 }
             }
-            PreferenceGroup("数据管理") {
-                ArrowPreference("导入备份", summary = "选择本地 .authix 文件", onClick = host::openBackup,
+            PreferenceGroup(stringResource(Res.string.data_management)) {
+                ArrowPreference(stringResource(Res.string.import_backup), summary = stringResource(Res.string.import_backup_hint), onClick = host::openBackup,
                     enabled = !state.busy && state.progress == null)
-                ArrowPreference("加密备份", summary = "导出所有账户和分组", onClick = { state.go(Page.BACKUP_START) }, enabled = !state.busy)
+                ArrowPreference(stringResource(Res.string.encrypted_backup), summary = stringResource(Res.string.encrypted_backup_hint), onClick = { state.go(Page.BACKUP_START) }, enabled = !state.busy)
             }
-            PreferenceGroup("外观") {
+            PreferenceGroup(stringResource(Res.string.appearance)) {
                 GlassDropdownPreference(
-                    title = "颜色模式", items = modes, selectedIndex = state.appearance.ordinal,
+                    title = stringResource(Res.string.theme_mode), items = modes.map { stringResource(it) }, selectedIndex = state.appearance.ordinal,
                     onSelectedIndexChange = { state.theme(Appearance.entries[it]) }, backdrop = scene,
                 )
-                val unavailable = if (shaders) null else "当前设备不支持此效果"
-                SwitchPreference(scene != null, state::changeBlur, "背景模糊", summary = unavailable, enabled = shaders)
-                SwitchPreference(isSquircleEnabled(), state::changeCorners, "平滑圆角", summary = unavailable, enabled = shaders)
+                val unavailable = if (shaders) null else stringResource(Res.string.effect_unavailable)
+                SwitchPreference(scene != null, state::changeBlur, stringResource(Res.string.background_blur), summary = unavailable, enabled = shaders)
+                SwitchPreference(isSquircleEnabled(), state::changeCorners, stringResource(Res.string.smooth_corners), summary = unavailable, enabled = shaders)
             }
             ErrorText(state.error)
         }
         return
     }
     if (page == Page.REMOVE_LOCK) {
-        Form("关闭应用锁", state::back) {
-            Hint("验证身份后，打开应用将不再需要密码。能打开本机的人都可以查看验证码和导出账户。密钥仍加密保存在本机。")
+        Form(stringResource(Res.string.disable_app_lock), state::back) {
+            Hint(stringResource(Res.string.lock_off_warning))
             if (mode != Protection.AUTOMATIC) {
-                Authorization(state, device, "验证并关闭") { state.removeLock(it, device) }
+                Authorization(state, device, stringResource(Res.string.verify_disable)) { state.removeLock(it, device) }
             }
         }
         return
@@ -166,26 +170,26 @@ internal fun SecurityScreen(page: Page, state: AuthixState, device: DeviceUnlock
     val new = remember { TextFieldState() }
     val confirm = remember { TextFieldState() }
     val title = when {
-        enable -> if (mode.hasDevice) "重新绑定设备解锁" else "开启设备解锁"
-        mode.hasPassword -> "更改软件密码"
-        else -> "设置备用软件密码"
+        enable -> stringResource(if (mode.hasDevice) Res.string.device_rebind else Res.string.device_enable)
+        mode.hasPassword -> stringResource(Res.string.change_password)
+        else -> stringResource(Res.string.add_password)
     }
     Form(title, state::back) {
         Hint(when {
-            enable && mode.hasDevice -> "输入软件密码并验证当前系统锁屏，替换已失效的设备密钥。软件密码仍可用于解锁。"
-            enable -> "先输入软件密码，然后完成系统验证。能通过这台设备锁屏验证的人也能打开保险库。"
-            mode.hasPassword -> "新密码至少 8 个字符。已导出的备份口令不会改变。"
-            else -> "设置至少 8 个字符的密码并验证设备锁屏。以后也能用这个密码解锁。"
+            enable && mode.hasDevice -> stringResource(Res.string.device_replace_hint)
+            enable -> stringResource(Res.string.device_enable_hint)
+            mode.hasPassword -> stringResource(Res.string.change_password_hint)
+            else -> stringResource(Res.string.add_password_details)
         })
-        if (mode.hasPassword) SecretField("当前软件密码", current, !state.busy)
+        if (mode.hasPassword) SecretField(stringResource(Res.string.password_current), current, !state.busy)
         if (!enable) {
-            SecretField("新软件密码", new, !state.busy)
-            SecretField("确认软件密码", confirm, !state.busy)
+            SecretField(stringResource(Res.string.password_new), new, !state.busy)
+            SecretField(stringResource(Res.string.password_confirm), confirm, !state.busy)
         }
         ErrorText(state.error)
-        Primary(if (enable || !mode.hasPassword) "继续验证" else "保存密码", state.busy) {
+        Primary(stringResource(if (enable || !mode.hasPassword) Res.string.verify_continue else Res.string.password_save), state.busy) {
             val old = current.text.toString()
-            if (mode.hasPassword && old.isEmpty()) state.error = "请输入当前软件密码。"
+            if (mode.hasPassword && old.isEmpty()) state.error = Res.string.password_current_required
             else if (enable) state.enable(old, device)
             else {
                 val value = new.text.toString()

@@ -12,8 +12,11 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import org.jetbrains.compose.resources.stringResource
 import top.yukonga.authix.accounts.Account
 import top.yukonga.authix.crypto.Algorithm
+import top.yukonga.authix.otp.InputFailure
+import top.yukonga.authix.resources.*
 import top.yukonga.miuix.kmp.basic.*
 import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.glass.GlassDialogButton
@@ -59,51 +62,53 @@ internal fun AccountEditor(state: AuthixState) {
     val enabled = !state.busy
     val delete = remember { ModalFocus() }
     val backdrop = LocalPageBackdrop.current
-    Form(if (original == null) "手动添加" else "管理账户", state::back, delete.background(), PaddingValues(12.dp)) {
-        Field("服务名称（可选）", draft.issuer, enabled)
-        Field("账户名称", draft.name, enabled)
-        SecretField(if (original == null) "密钥（Base32）" else "新密钥（留空保留原密钥）", draft.secret, enabled)
-        Field("分组（可选）", draft.group, enabled)
-        PreferenceGroup("验证码参数") {
+    val title = if (original == null) Res.string.account_manual_title else Res.string.account_manage
+    Form(stringResource(title), state::back, delete.background(), PaddingValues(12.dp)) {
+        Field(stringResource(Res.string.account_service), draft.issuer, enabled)
+        Field(stringResource(Res.string.account_name), draft.name, enabled)
+        SecretField(stringResource(if (original == null) Res.string.account_key else Res.string.account_new_key), draft.secret, enabled)
+        Field(stringResource(Res.string.account_group), draft.group, enabled)
+        PreferenceGroup(stringResource(Res.string.account_code_settings)) {
             GlassDropdownPreference(
-                title = "算法", items = remember { Algorithm.entries.map { it.name } },
+                title = stringResource(Res.string.account_algorithm), items = remember { Algorithm.entries.map { it.name } },
                 selectedIndex = draft.algorithm.ordinal, backdrop = backdrop, enabled = enabled,
                 onSelectedIndexChange = { if (!state.busy) draft.algorithm = Algorithm.entries[it] },
             )
             GlassDropdownPreference(
-                title = "验证码位数", items = listOf("6 位", "8 位"),
+                title = stringResource(Res.string.account_code_length),
+                items = listOf(stringResource(Res.string.account_digits, 6), stringResource(Res.string.account_digits, 8)),
                 selectedIndex = if (draft.digits == 6) 0 else 1, backdrop = backdrop, enabled = enabled,
                 onSelectedIndexChange = { if (!state.busy) draft.digits = if (it == 0) 6 else 8 },
             )
         }
-        Field("周期（秒）", draft.period, enabled, numeric = true)
+        Field(stringResource(Res.string.account_period), draft.period, enabled, numeric = true)
         ErrorText(state.error)
-        Primary("保存", state.busy) {
+        Primary(stringResource(Res.string.save), state.busy) {
             val account = try {
                 draft.account()
-            } catch (e: IllegalArgumentException) {
-                state.error = e.message
+            } catch (failure: InputFailure) {
+                state.error = failure.messageResource
                 return@Primary
             }
             state.update(if (original == null) state.accounts + account else state.accounts.map { if (it === original) account else it })
         }
         if (original != null) {
-            TextButton("显示迁移二维码", { state.go(Page.QR_AUTH) }, Modifier.fillMaxWidth(), enabled = !state.busy)
-            TextButton("删除账户", delete::open, Modifier.fillMaxWidth().focusRequester(delete.trigger), enabled = !state.busy,
+            TextButton(stringResource(Res.string.account_transfer_qr), { state.go(Page.QR_AUTH) }, Modifier.fillMaxWidth(), enabled = !state.busy)
+            TextButton(stringResource(Res.string.account_delete), delete::open, Modifier.fillMaxWidth().focusRequester(delete.trigger), enabled = !state.busy,
                 colors = ButtonDefaults.textButtonColors(textColor = MiuixTheme.colorScheme.error))
         }
     }
     if (original != null) {
         GlassDialog(
-            show = delete.visible, title = "删除这个账户？", backdrop = backdrop,
+            show = delete.visible, title = stringResource(Res.string.account_delete_title), backdrop = backdrop,
             onDismissRequest = delete::dismiss,
             onDismissFinished = { delete.finishExit(returnFocus = state.page == Page.EDIT) },
-            summary = "删除后将无法在这里生成验证码。请先确认有可用的备份或服务方恢复码。",
+            summary = stringResource(Res.string.account_delete_warning),
         ) {
             delete.Panel {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     GlassDialogButton(delete::dismiss, Modifier.weight(1f).focusRequester(delete.first), enabled = delete.visible) {
-                        Text("取消", style = MiuixTheme.textStyles.button)
+                        Text(stringResource(Res.string.cancel), style = MiuixTheme.textStyles.button)
                     }
                     GlassDialogButton(
                         onClick = {
@@ -115,7 +120,7 @@ internal fun AccountEditor(state: AuthixState) {
                         modifier = Modifier.weight(1f).focusRequester(delete.last),
                         enabled = delete.visible && !state.busy,
                         role = GlassDialogButtonRole.Destructive,
-                    ) { Text("确认删除", style = MiuixTheme.textStyles.button) }
+                    ) { Text(stringResource(Res.string.account_delete_confirm), style = MiuixTheme.textStyles.button) }
                 }
             }
         }

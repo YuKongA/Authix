@@ -37,6 +37,7 @@ class QrFlowTest {
     }
 
     @Test fun rejectsInvalidImages() {
-        assertThrows(TransferFailure::class.java) { QrImages.image(byteArrayOf(1, 2, 3)) }
+        val failure = assertThrows(TransferFailure::class.java) { QrImages.image(byteArrayOf(1, 2, 3)) }
+        assertEquals(TransferFailure.Reason.IMAGE_INVALID, failure.reason)
     }
 }

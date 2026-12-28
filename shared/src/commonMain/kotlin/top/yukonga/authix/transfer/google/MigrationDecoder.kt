@@ -5,6 +5,7 @@ import top.yukonga.authix.accounts.AccountCodec
 import top.yukonga.authix.crypto.Algorithm
 import top.yukonga.authix.otp.Otp
 import top.yukonga.authix.transfer.TransferFailure
+import top.yukonga.authix.transfer.TransferFailure.Reason
 import kotlin.io.encoding.Base64
 
 private const val PREFIX = "otpauth-migration://offline?data="
@@ -12,10 +13,10 @@ private const val MAX_URI = 4096
 private const val MAX_PER_PAGE = 32
 private const val MAX_PAGES = AccountCodec.MAX_COUNT / MAX_PER_PAGE
 
-private fun invalid(): Nothing = throw TransferFailure("迁移码损坏或格式无效，请重新扫描。")
+private fun invalid(): Nothing = throw TransferFailure(Reason.MIGRATION_INVALID)
 
 internal fun decodeMigrationPage(uri: String): MigrationPage {
-    if (uri.length > MAX_URI) throw TransferFailure("迁移码过大，无法导入。")
+    if (uri.length > MAX_URI) throw TransferFailure(Reason.MIGRATION_SIZE_LIMIT)
     if (!uri.startsWith(PREFIX)) invalid()
     val encoded = ByteArray(uri.length - PREFIX.length)
     try {
@@ -68,7 +69,7 @@ internal class MigrationPage(private val bytes: ByteArray, private val size: Int
         while (input.hasNext()) {
             when (input.tag(repeatFirst = true)) {
                 0x0a -> {
-                    if (entries.size == MAX_PER_PAGE) throw TransferFailure("单张迁移码的账户过多。")
+                    if (entries.size == MAX_PER_PAGE) throw TransferFailure(Reason.MIGRATION_ACCOUNT_LIMIT)
                     entries.add(input.field().entry())
                 }
                 0x10 -> version = input.int32()
@@ -78,8 +79,8 @@ internal class MigrationPage(private val bytes: ByteArray, private val size: Int
                 else -> invalid()
             }
         }
-        if (version != 1) throw TransferFailure("不支持此版本的 Google 迁移码。")
-        if (count > MAX_PAGES) throw TransferFailure("本批迁移码页数过多。")
+        if (version != 1) throw TransferFailure(Reason.MIGRATION_VERSION)
+        if (count > MAX_PAGES) throw TransferFailure(Reason.MIGRATION_PAGE_LIMIT)
         if (entries.isEmpty() || page !in 0 until count || count > 1 && batch == null) invalid()
         id = batch ?: 0
         total = count
@@ -90,10 +91,10 @@ internal class MigrationPage(private val bytes: ByteArray, private val size: Int
 
     fun clear() = bytes.fill(0)
 
-    fun appendTo(accounts: MutableList<Account>, rejected: MutableList<String>) {
+    fun appendTo(accounts: MutableList<Account>, rejected: MutableList<MigrationRejection>) {
         entries.forEachIndexed { row, entry ->
             val reason = entry.appendTo(bytes, accounts)
-            if (reason != null) rejected.add("第 ${index + 1} 页第 ${row + 1} 项：$reason")
+            if (reason != null) rejected.add(MigrationRejection(index + 1, row + 1, reason))
         }
     }
 }
@@ -108,19 +109,19 @@ private class Entry {
     var type = 0
     var counter = 0L
 
-    fun appendTo(bytes: ByteArray, accounts: MutableList<Account>): String? {
-        if (type == 1) return "不支持基于计数器的 HOTP。"
-        if (type != 2 || counter != 0L) return "仅支持基于时间的 TOTP。"
+    fun appendTo(bytes: ByteArray, accounts: MutableList<Account>): MigrationRejection.Reason? {
+        if (type == 1) return MigrationRejection.Reason.HOTP
+        if (type != 2 || counter != 0L) return MigrationRejection.Reason.NOT_TOTP
         val hash = when (algorithm) {
             1 -> Algorithm.SHA1
             2 -> Algorithm.SHA256
             3 -> Algorithm.SHA512
-            else -> return "不支持此验证码算法。"
+            else -> return MigrationRejection.Reason.ALGORITHM
         }
         val width = when (digits) {
             1 -> 6
             2 -> 8
-            else -> return "仅支持 6 位或 8 位验证码。"
+            else -> return MigrationRejection.Reason.DIGITS
         }
         val label = if (issuer.isNotEmpty() && name.startsWith("$issuer:")) {
             name.substring(issuer.length + 1).trimStart(' ')
@@ -131,7 +132,7 @@ private class Entry {
             val otp = try {
                 Otp(issuer, label, secret, hash, width)
             } catch (_: IllegalArgumentException) {
-                return "账户名称、服务或密钥无效。"
+                return MigrationRejection.Reason.INVALID_ACCOUNT
             }
             accounts.add(Account(otp))
             added = true
