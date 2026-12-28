@@ -1,5 +1,6 @@
 package top.yukonga.authix.ui
 
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.test.runTest
@@ -8,6 +9,7 @@ import top.yukonga.authix.accounts.AccountCodec
 import top.yukonga.authix.otp.Otp
 import top.yukonga.authix.transfer.BackupInput
 import top.yukonga.authix.transfer.BackupOutput
+import top.yukonga.authix.transfer.TransferFailure
 import top.yukonga.authix.transfer.backup.BackupV1
 import top.yukonga.authix.vault.VaultFile
 import top.yukonga.authix.crypto.Crypto
@@ -38,6 +40,169 @@ class BackupStateTest {
             contents = replacement
             return true
         }
+    }
+
+    @Test fun editsAndReorderingSurvivePausesButReleaseOnExitAndLock() = runTest {
+        val state = AuthixState(this, VaultStore(TestFile()), { 0L }, preferences, autoKey) {}
+        suspend fun settle() { coroutineContext[Job]!!.children.toList().joinAll() }
+        state.resume()
+        state.start()
+        settle()
+        state.setup(state.automatic)
+        settle()
+        val first = Account(Otp("", "A", byteArrayOf(1)), "全部")
+        val second = Account(Otp("", "B", byteArrayOf(2)), "工作")
+        state.update(listOf(first, second))
+        settle()
+        state.selectGroup("全部")
+        state.edit(first.id)
+        val draft = assertNotNull(state.draft)
+        draft.name.setTextAndPlaceCursorAtEnd("draft")
+        draft.secret.setTextAndPlaceCursorAtEnd("JBSWY3DP")
+        state.hide()
+        state.resume()
+        state.go(Page.QR_AUTH)
+        state.back()
+        assertEquals("draft", state.draft?.name?.text.toString())
+        assertEquals(5, draft.account().otp.secret.size)
+        state.back()
+        assertNull(state.draft)
+        assertTrue(draft.secret.text.isEmpty())
+        assertEquals("A", state.accounts.first().otp.name)
+        state.go(Page.REORDER)
+        assertTrue(state.moveAccount(second.id, 0))
+        state.hide()
+        state.resume()
+        assertEquals(second.id, state.order.first().id)
+        state.update(state.order)
+        assertFalse(state.moveAccount(first.id, 0))
+        settle()
+        assertTrue(state.order.isEmpty())
+        assertEquals(listOf(second.id, first.id), state.accounts.map { it.id })
+        assertEquals("全部", state.selectedGroup)
+        state.update(listOf(second))
+        settle()
+        assertNull(state.selectedGroup)
+        state.edit(null)
+        val pending = assertNotNull(state.draft)
+        pending.secret.setTextAndPlaceCursorAtEnd("JBSWY3DP")
+        state.lock()
+        assertNull(state.draft)
+        assertTrue(pending.secret.text.isEmpty())
+        settle()
+        assertEquals(Page.HOME, state.page)
+        assertEquals(second.id, state.accounts.single().id)
+    }
+
+    @Test fun conflictChoiceSurvivesRecreationAndFreezesDuringImport() = runTest {
+        val state = AuthixState(this, VaultStore(TestFile()), { 0L }, preferences, autoKey) {}
+        suspend fun settle() { coroutineContext[Job]!!.children.toList().joinAll() }
+        val existing = Account(Otp("", "same", byteArrayOf(1)))
+        val other = Account(Otp("", "same", byteArrayOf(2)))
+        val backup = BackupV1.encode(listOf(other), passphrase)
+        state.resume()
+        state.start()
+        settle()
+        state.setup(state.automatic)
+        settle()
+        state.update(listOf(existing))
+        settle()
+        suspend fun previewConflict() {
+            state.selectedFile(state.epoch, BackupInput { backup.copyOf() })
+            state.restore(passphrase)
+            settle()
+            assertEquals(Page.IMPORT, state.page)
+        }
+        previewConflict()
+        state.keepConflict(other.id, true)
+        state.hide()
+        state.resume()
+        assertEquals(setOf(other.id), state.conflicts)
+        state.back()
+        previewConflict()
+        assertTrue(state.conflicts.isEmpty())
+        state.keepConflict(other.id, true)
+        state.confirmImport()
+        state.keepConflict(other.id, false)
+        assertEquals(setOf(other.id), state.conflicts)
+        settle()
+        assertEquals(listOf(existing.id, other.id), state.accounts.map { it.id })
+        assertTrue(state.conflicts.isEmpty())
+    }
+
+    @Test fun pendingFreshRestoreCannotCreateAnEmptyVaultAndCanBeCancelled() = runTest {
+        val file = TestFile()
+        val state = AuthixState(this, VaultStore(file), { 0L }, preferences, autoKey) {}
+        suspend fun settle() { coroutineContext[Job]!!.children.toList().joinAll() }
+        state.resume()
+        state.start()
+        settle()
+        val request = state.epoch
+        state.hide()
+        state.leave()
+        settle()
+        val input = BackupInput { error("wait for a passphrase") }
+        state.selectedFile(request, input)
+        state.resume()
+        assertTrue(state.fileWaiting)
+        state.setup(state.automatic)
+        settle()
+        assertNull(file.contents)
+        state.cancelFile()
+        assertFalse(state.fileWaiting)
+        assertEquals(Page.CREATE, state.page)
+        state.selectedFile(request, input)
+        state.continueFile()
+        assertEquals(Page.RESTORE, state.page)
+        assertNull(file.contents)
+    }
+
+    @Test fun extendedCountdownUsesWholeUnitsIncludingTheLastSecond() {
+        assertEquals("剩余 1 分 40 秒", remainingLabel(100))
+        assertEquals("剩余 1 小时 0 分 0 秒", remainingLabel(3600))
+        assertEquals("剩余 1 天 2 小时 3 分 4 秒", remainingLabel(93784))
+        assertEquals("剩余 1 秒", remainingLabel(1))
+    }
+
+    @Test fun freshRestoreCanSkipTheAppLockAndReopenWithoutPassword() = runTest {
+        val original = Account(Otp("Example", "device", byteArrayOf(3, 4)))
+        val backup = BackupV1.encode(listOf(original), passphrase)
+        val file = TestFile()
+        fun controller() = AuthixState(this, VaultStore(file), { 0L }, preferences, autoKey) { error("unexpected copy") }
+        suspend fun settle() { coroutineContext[Job]!!.children.toList().joinAll() }
+        val state = controller()
+        state.resume()
+        state.start()
+        settle()
+        state.selectedFile(state.epoch, BackupInput { backup.copyOf() })
+        state.restore(passphrase)
+        settle()
+        state.confirmImport()
+        state.setup(state.automatic)
+        settle()
+        assertEquals(original.id, state.accounts.single().id)
+        state.hide()
+        state.leave()
+        settle()
+        assertTrue(state.accounts.isEmpty())
+        val reopened = controller()
+        reopened.start()
+        settle()
+        reopened.resume()
+        settle()
+        assertEquals(Page.HOME, reopened.page)
+        assertContentEquals(byteArrayOf(3, 4), reopened.accounts.single().otp.secret)
+        reopened.go(Page.SETTINGS)
+        reopened.go(Page.LOCK_SETUP)
+        reopened.setup(VaultAccess.Password(password))
+        settle()
+        reopened.lock()
+        settle()
+        assertEquals(Page.LOCKED, reopened.page)
+        assertTrue(reopened.accounts.isEmpty())
+        reopened.unlock(VaultAccess.Password(password))
+        settle()
+        assertEquals(original.id, reopened.accounts.single().id)
     }
 
     @Test fun immediateLockRequiresNewConsentAndExportAuthorization() = runTest {
@@ -89,6 +254,33 @@ class BackupStateTest {
         state.back()
         assertEquals(Page.LOCKED, state.page)
         assertTrue(BackupV1.decode(assertNotNull(written), passphrase).isEmpty())
+    }
+
+    @Test fun returningAfterBackgroundWriteSkipsExpiredBackupAuthorization() = runTest {
+        val state = AuthixState(this, VaultStore(TestFile()), { 0L }, preferences, autoKey) { error("Unexpected copy") }
+        suspend fun settle() { coroutineContext[Job]!!.children.toList().joinAll() }
+        state.resume()
+        state.start()
+        settle()
+        state.setup(state.automatic)
+        settle()
+        state.go(Page.SETTINGS)
+        for (failure in listOf(false, true)) {
+            state.go(Page.BACKUP_START)
+            state.selectedFile(state.epoch, BackupOutput {
+                state.hide()
+                if (failure) throw TransferFailure("写入失败")
+            })
+            state.authorizeBackup(state.automatic)
+            settle()
+            state.writeBackup(passphrase)
+            settle()
+            state.resume()
+            assertEquals(if (failure) Page.BACKUP_START else Page.BACKUP_DONE, state.page)
+            assertEquals(if (failure) "写入失败" else null, state.error)
+            state.back()
+            assertEquals(Page.SETTINGS, state.page)
+        }
     }
 
     @Test fun cancelledPreviewDoesNotCreateAVaultAndFreshRestorePreservesDuplicateTokens() = runTest {

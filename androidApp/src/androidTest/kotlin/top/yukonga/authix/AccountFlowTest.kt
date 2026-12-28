@@ -58,6 +58,10 @@ class AccountFlowTest {
             compose.onNodeWithText("手动输入").performClick()
             enter("账户名称", "AccountTest")
             enter("密钥（Base32）", "JBSWY3DPEHPK3PXP")
+            compose.runOnIdle { state.hide() }
+            compose.onNodeWithText("AccountTest").assertDoesNotExist()
+            compose.runOnIdle { state.resume() }
+            awaitText("AccountTest")
             compose.onNodeWithText("保存").performScrollTo().performClick()
             awaitText("AccountTest")
             compose.onNodeWithText("AccountTest").performClick()
@@ -68,7 +72,13 @@ class AccountFlowTest {
             compose.onNodeWithText("取消").performClick()
             compose.onNodeWithContentDescription("返回").performClick()
             awaitText("AccountTest")
-            compose.runOnIdle { state.lock() }
+            compose.onNodeWithContentDescription("设置").performClick()
+            awaitText("更改软件密码")
+            compose.onNodeWithText("更改软件密码").performClick()
+            awaitText("当前软件密码")
+            compose.onNodeWithContentDescription("返回").performClick()
+            awaitText("立即锁定")
+            compose.onNodeWithText("立即锁定").performClick()
             awaitText("解锁")
             compose.onNodeWithText("AccountTest").assertDoesNotExist()
             enter("软件密码", "SampleTestPassword")
