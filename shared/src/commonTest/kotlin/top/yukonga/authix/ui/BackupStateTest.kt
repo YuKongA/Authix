@@ -46,6 +46,7 @@ class BackupStateTest {
         override var appearance = Appearance.SYSTEM
         override var blur = true
         override var smoothCorners = true
+        override var crossAxisInterception = true
     }
     private class TestFile : VaultFile {
         var contents: ByteArray? = null

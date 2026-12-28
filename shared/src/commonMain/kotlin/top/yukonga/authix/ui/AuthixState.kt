@@ -78,6 +78,8 @@ class AuthixState(
         private set
     internal var smoothCorners by mutableStateOf(prefs.smoothCorners)
         private set
+    internal var crossAxisInterception by mutableStateOf(prefs.crossAxisInterception)
+        private set
     internal var busy by mutableStateOf(false)
         private set
     internal var error by mutableStateOf<StringResource?>(null)
@@ -663,6 +665,11 @@ class AuthixState(
     internal fun changeCorners(enabled: Boolean) {
         smoothCorners = enabled
         prefs.smoothCorners = enabled
+    }
+
+    internal fun changeCrossAxisInterception(enabled: Boolean) {
+        crossAxisInterception = enabled
+        prefs.crossAxisInterception = enabled
     }
 
     internal fun theme(mode: Appearance) {
