@@ -26,6 +26,17 @@ android {
         versionName = appVersionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
+    buildTypes {
+        release {
+            optimization.enable = true
+            vcsInfo.include = false
+            proguardFiles("proguard-rules.pro")
+        }
+    }
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
     buildFeatures { compose = true }
 }
 
