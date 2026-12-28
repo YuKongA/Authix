@@ -3,10 +3,13 @@ package top.yukonga.authix.ui.security
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -167,6 +170,14 @@ internal fun SecurityScreen(page: Page, state: AuthixState, device: DeviceUnlock
                 ArrowPreference(stringResource(Res.string.account_file_export), summary = stringResource(Res.string.account_file_export_hint),
                     onClick = { state.go(Page.EXPORT_START) }, enabled = !state.busy && state.accounts.isNotEmpty())
             }
+            val error = state.error
+            if (state.page == Page.SETTINGS && error != null) {
+                val notice = remember { BringIntoViewRequester() }
+                Box(Modifier.bringIntoViewRequester(notice).padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    ErrorText(error)
+                }
+                LaunchedEffect(error) { notice.bringIntoView() }
+            }
             PreferenceGroup(stringResource(Res.string.appearance)) {
                 GlassDropdownPreference(
                     title = stringResource(Res.string.theme_mode), items = modes.map { stringResource(it) }, selectedIndex = state.appearance.ordinal,
@@ -176,7 +187,6 @@ internal fun SecurityScreen(page: Page, state: AuthixState, device: DeviceUnlock
                 SwitchPreference(scene != null, state::changeBlur, stringResource(Res.string.background_blur), summary = unavailable, enabled = shaders)
                 SwitchPreference(isSquircleEnabled(), state::changeCorners, stringResource(Res.string.smooth_corners), summary = unavailable, enabled = shaders)
             }
-            ErrorText(state.error)
         }
         return
     }
