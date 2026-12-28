@@ -16,6 +16,7 @@ import org.jetbrains.compose.resources.stringResource
 import top.yukonga.authix.resources.*
 import top.yukonga.authix.security.DeviceBinding
 import top.yukonga.authix.security.DeviceUnlock
+import top.yukonga.authix.transfer.ImportPreview.Source
 import top.yukonga.authix.ui.*
 import top.yukonga.authix.vault.Protection
 import top.yukonga.authix.vault.VaultAccess
@@ -34,11 +35,17 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 @Composable
 internal fun ProtectionScreen(page: Page, state: AuthixState, device: DeviceUnlock) {
     val skip = remember { ModalFocus() }
-    val restoring = page == Page.RESTORE_SETUP
-    Form(stringResource(if (restoring) Res.string.restore_here else Res.string.enable_app_lock), state::back, skip.background()) {
-        if (restoring) {
-            val count = state.preview?.rows?.size ?: return@Form
-            Text(pluralStringResource(Res.plurals.restore_ready, count, count), style = MiuixTheme.textStyles.title4)
+    val preview = if (page == Page.RESTORE_SETUP) state.preview ?: return else null
+    val title = when (preview?.source) {
+        null -> Res.string.enable_app_lock
+        Source.BACKUP -> Res.string.restore_here
+        else -> Res.string.import_here
+    }
+    Form(stringResource(title), state::back, skip.background()) {
+        if (preview != null) {
+            val count = preview.rows.size
+            val ready = if (preview.source == Source.BACKUP) Res.plurals.restore_ready else Res.plurals.import_ready
+            Text(pluralStringResource(ready, count, count), style = MiuixTheme.textStyles.title4)
         }
         ProtectionOptions(page, state, device, skip)
     }
@@ -53,18 +60,23 @@ internal fun ProtectionOptions(
     backdrop: LayerBackdrop? = null,
 ) {
     val available = remember(device) { device.available }
+    val importing = page == Page.RESTORE_SETUP && state.preview?.source != Source.BACKUP
     var useDevice by remember(available) { mutableStateOf(available) }
     if (useDevice) {
         Hint(stringResource(Res.string.device_setup_hint))
         ErrorText(state.error)
-        Primary(stringResource(if (page == Page.RESTORE_SETUP) Res.string.verify_restore else Res.string.use_device), state.busy) {
+        val action = when {
+            importing -> Res.string.verify_import
+            page == Page.RESTORE_SETUP -> Res.string.verify_restore
+            else -> Res.string.use_device
+        }
+        Primary(stringResource(action), state.busy) {
             state.setup(VaultAccess.Device(device))
         }
     } else {
         val password = remember { TextFieldState() }
         val confirm = remember { TextFieldState() }
-        Hint(if (available) stringResource(Res.string.password_setup_hint)
-            else stringResource(Res.string.password_only_hint))
+        Hint(stringResource(if (available) Res.string.password_setup_hint else Res.string.password_only_hint))
         SecureGroup(backdrop) {
             SecretInput(stringResource(Res.string.password_create), password, !state.busy)
             Spacer(Modifier.fillMaxWidth().padding(horizontal = 18.dp).height(1.dp).background(MiuixTheme.colorScheme.dividerLine))
@@ -72,7 +84,7 @@ internal fun ProtectionOptions(
         }
         ErrorText(state.error)
         val action = when (page) {
-            Page.RESTORE_SETUP -> stringResource(Res.string.restore_accounts)
+            Page.RESTORE_SETUP -> stringResource(if (importing) Res.string.import_accounts else Res.string.restore_accounts)
             Page.LOCK_SETUP -> stringResource(Res.string.enable_app_lock)
             else -> stringResource(Res.string.create_vault)
         }
@@ -112,7 +124,12 @@ internal fun ProtectionOptions(
                         enabled = skip.visible && !state.busy,
                         role = GlassDialogButtonRole.Destructive,
                     ) {
-                        Text(stringResource(if (page == Page.RESTORE_SETUP) Res.string.skip_restore else Res.string.skip_confirm), style = MiuixTheme.textStyles.button)
+                        val confirm = when {
+                            importing -> Res.string.skip_import
+                            page == Page.RESTORE_SETUP -> Res.string.skip_restore
+                            else -> Res.string.skip_confirm
+                        }
+                        Text(stringResource(confirm), style = MiuixTheme.textStyles.button)
                     }
                 }
             }
@@ -156,12 +173,21 @@ internal fun Authorization(
             if (binding == DeviceBinding.INVALIDATED) {
                 ErrorText(Res.string.device_key_lost)
             } else {
-                if (!available) Hint(stringResource(Res.string.device_unavailable))
+                if (state.error == null) {
+                    if (!available) Hint(stringResource(Res.string.device_unavailable))
+                    else if (!unlocking) Hint(stringResource(Res.string.verify_device))
+                }
                 ErrorText(state.error)
-                Primary(stringResource(Res.string.use_device), state.busy) { authorize(VaultAccess.Device(device)) }
+                Primary(if (unlocking) stringResource(Res.string.use_device) else action, state.busy) {
+                    authorize(VaultAccess.Device(device))
+                }
             }
         }
         else -> {
+            if (mode.hasDevice && !available && state.error == null) {
+                val hint = if (binding == DeviceBinding.INVALIDATED) Res.string.device_key_recoverable else Res.string.device_fallback
+                Hint(stringResource(hint))
+            }
             val password = remember { TextFieldState() }
             SecureGroup(backdrop) {
                 SecretInput(stringResource(Res.string.password_label), password, !state.busy, Modifier.focusRequester(passwordFocus))

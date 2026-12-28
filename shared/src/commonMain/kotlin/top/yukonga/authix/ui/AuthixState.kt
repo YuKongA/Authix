@@ -313,9 +313,10 @@ class AuthixState(
                     DeviceFailure.Problem.NO_LOCK -> Res.string.device_lock_needed
                     DeviceFailure.Problem.CANCELLED -> Res.string.device_cancelled
                     DeviceFailure.Problem.LOCKOUT -> Res.string.device_lockout
-                    DeviceFailure.Problem.INVALIDATED -> if (protection == Protection.COMBINED) {
-                        Res.string.device_key_recoverable
-                    } else Res.string.device_key_lost
+                    DeviceFailure.Problem.INVALIDATED -> when (page) {
+                        Page.CREATE, Page.RESTORE_SETUP, Page.LOCK_SETUP, Page.ENABLE -> Res.string.device_setup_failed
+                        else -> if (protection == Protection.COMBINED) Res.string.device_key_recoverable else Res.string.device_key_lost
+                    }
                     DeviceFailure.Problem.UNAVAILABLE -> Res.string.device_service_error
                 }
             } catch (failure: VaultException) {

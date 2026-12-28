@@ -12,7 +12,10 @@ import top.yukonga.authix.accounts.AccountCodec
 import top.yukonga.authix.otp.Otp
 import top.yukonga.authix.resources.Res
 import top.yukonga.authix.resources.account_file_write
+import top.yukonga.authix.resources.device_key_lost
+import top.yukonga.authix.resources.device_setup_failed
 import top.yukonga.authix.resources.transfer_backup_write
+import top.yukonga.authix.security.DeviceFailure
 import top.yukonga.authix.transfer.AccountInput
 import top.yukonga.authix.transfer.AccountOutput
 import top.yukonga.authix.transfer.BackupInput
@@ -280,6 +283,31 @@ class BackupStateTest {
         assertEquals(RemainingTime(null, 1, 0, 0), remainingTime(3600))
         assertEquals(RemainingTime(1, 2, 3, 4), remainingTime(93784))
         assertEquals(RemainingTime(null, null, null, 1), remainingTime(1))
+    }
+
+    @Test fun invalidDeviceKeyDuringSetupDoesNotReportLossOfAnExistingVault() = runTest {
+        val unavailable = object : DeviceKey {
+            override suspend fun wrap(key: ByteArray, aad: ByteArray): ByteArray = throw DeviceFailure(DeviceFailure.Problem.INVALIDATED)
+            override suspend fun unwrap(wrapped: ByteArray, aad: ByteArray): ByteArray = throw DeviceFailure(DeviceFailure.Problem.INVALIDATED)
+        }
+        val file = TestFile()
+        val state = AuthixState(this, VaultStore(file), { 0L }, preferences, autoKey) {}
+        suspend fun settle() { coroutineContext[Job]!!.children.toList().joinAll() }
+        state.resume()
+        state.start()
+        settle()
+        state.setup(VaultAccess.Device(unavailable))
+        settle()
+        assertEquals(Res.string.device_setup_failed, state.error)
+        assertNull(file.contents)
+        state.setup(VaultAccess.Device(autoKey))
+        settle()
+        state.lock()
+        settle()
+        state.unlock(VaultAccess.Device(unavailable))
+        settle()
+        assertEquals(Res.string.device_key_lost, state.error)
+        assertEquals(Page.LOCKED, state.page)
     }
 
     @Test fun freshRestoreCanSkipTheAppLockAndReopenWithoutPassword() = runTest {

@@ -51,11 +51,16 @@ internal fun UnlockScreen(page: Page, state: AuthixState, device: DeviceUnlock, 
             }
             Page.CREATE -> if (state.fileWaiting) ResumeFile(state) else {
                 ProtectionOptions(page, state, device, skip, backdrop)
-                TextButton(stringResource(Res.string.restore_backup), host::openBackup, Modifier.fillMaxWidth(), enabled = !state.busy)
-                TextButton(stringResource(Res.string.account_file_import), host::openAccounts, Modifier.fillMaxWidth(), enabled = !state.busy)
+                PreferenceGroup(stringResource(Res.string.existing_accounts)) {
+                    ArrowPreference(stringResource(Res.string.restore_backup), onClick = host::openBackup, enabled = !state.busy)
+                    ArrowPreference(stringResource(Res.string.account_file_import), onClick = host::openAccounts, enabled = !state.busy)
+                }
             }
             else -> {
-                UnlockHint()
+                val mode = state.protection
+                if (state.error == null && (mode == Protection.PASSWORD || state.binding == DeviceBinding.READY)) {
+                    UnlockHint()
+                }
                 Authorization(state, device, stringResource(Res.string.unlock), backdrop, state::unlock)
             }
         }
