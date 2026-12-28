@@ -2,8 +2,13 @@ package top.yukonga.authix.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -14,7 +19,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import top.yukonga.authix.security.DeviceUnlock
 import top.yukonga.authix.transfer.TransferHost
-import top.yukonga.authix.ui.transfer.*
+import top.yukonga.authix.ui.security.ProtectionScreen
 import top.yukonga.authix.ui.security.SecurityScreen
 import top.yukonga.authix.ui.security.UnlockScreen
 import top.yukonga.authix.ui.transfer.BackupScreen
@@ -41,7 +46,7 @@ internal fun usesScreenCorners(inMultiWindow: Boolean, window: IntSize, host: In
     !inMultiWindow && host == window
 
 @Composable
-fun AuthixApp(state: AuthixState, device: DeviceUnlock, transfers: TransferHost) {
+fun AuthixApp(state: AuthixState, device: DeviceUnlock, transfers: TransferHost, inMultiWindow: Boolean) {
     val controller = remember(state.appearance) {
         ThemeController(when (state.appearance) {
             Appearance.SYSTEM -> ColorSchemeMode.System
@@ -49,22 +54,64 @@ fun AuthixApp(state: AuthixState, device: DeviceUnlock, transfers: TransferHost)
             Appearance.DARK -> ColorSchemeMode.Dark
         })
     }
-    MiuixTheme(controller = controller) {
-        if (!state.visible) {
-            Box(Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface))
-            return@MiuixTheme
+    CompositionLocalProvider(LocalSquircleEnabled provides state.smoothCorners) {
+        MiuixTheme(controller = controller) {
+            if (!state.visible) {
+                Box(Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface))
+                return@MiuixTheme
+            }
+            // A security boundary discards the previous composition, including recorded layers,
+            // popups and any route animating out. No transition can reveal the previous vault.
+            key(state.navigation.backStack.first(), state.epoch) {
+                val page = state.page
+                if (page == Page.LOCKED || page == Page.SETTINGS) {
+                    LaunchedEffect(device, page, state.protection) { state.checkDevice(device) }
+                }
+                val scene = if (state.blur && isRuntimeShaderSupported()) rememberLayerBackdrop() else null
+                CompositionLocalProvider(LocalPageBackdrop provides scene) {
+                    Scaffold(containerColor = Color.Transparent, contentWindowInsets = WindowInsets(0)) { _ ->
+                        BoxWithConstraints(Modifier.fillMaxSize()) {
+                            val window = LocalWindowInfo.current.containerSize
+                            val host = IntSize(constraints.maxWidth, constraints.maxHeight)
+                            val fullScreen = usesScreenCorners(inMultiWindow, window, host)
+                            val radius = if (fullScreen) rememberNavSystemCornerRadius() else 0.dp
+                            val bounds = if (host == window) Modifier else Modifier.clipToBounds()
+                            val capture = if (scene == null) Modifier else Modifier.layerBackdrop(scene)
+                            NavDisplay(
+                                state.navigation,
+                                modifier = Modifier.fillMaxSize().then(bounds).then(capture),
+                                onBack = state::back,
+                                effects = remember(radius) { NavDisplayEffects(cornerClipRadius = radius) },
+                            ) {
+                                entry<Page> { page ->
+                                    val interaction = if (state.page == page) Modifier else coveredPage
+                                    Box(Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface).then(interaction)) {
+                                        Destination(page, state, device, transfers)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
-        when (state.page) {
-            Page.LOADING, Page.CREATE, Page.LOCKED -> UnlockScreen(state, device, transfers)
-            Page.RESTORE, Page.NEW_MASTER, Page.BACKUP_START, Page.BACKUP_AUTH,
-            Page.BACKUP_PASSWORD, Page.BACKUP_DONE -> BackupScreen(state, device, transfers)
-            Page.HOME -> AccountsScreen(state, transfers)
-            Page.CAMERA -> CameraScreen(state, transfers)
-            Page.IMPORT -> ImportScreen(state)
-            Page.QR_AUTH, Page.QR -> ExportQrScreen(state, device, transfers)
-            Page.EDIT -> AccountEditor(state)
-            Page.REORDER -> ReorderScreen(state)
-            Page.SETTINGS, Page.ENABLE, Page.PASSWORD -> SecurityScreen(state, device, transfers)
-        }
+    }
+}
+
+@Composable
+private fun Destination(page: Page, state: AuthixState, device: DeviceUnlock, transfers: TransferHost) {
+    // Both entries can be composed during predictive back. Use the entry's identity, not the stack top.
+    when (page) {
+        Page.LOADING, Page.CREATE, Page.LOCKED -> UnlockScreen(page, state, device, transfers)
+        Page.RESTORE_SETUP, Page.LOCK_SETUP -> ProtectionScreen(page, state, device)
+        Page.RESTORE, Page.BACKUP_START, Page.BACKUP_AUTH,
+        Page.BACKUP_PASSWORD, Page.BACKUP_DONE -> BackupScreen(page, state, device, transfers)
+        Page.HOME -> AccountsScreen(state, transfers)
+        Page.CAMERA -> if (state.page == page) CameraScreen(state, transfers)
+        Page.IMPORT -> ImportScreen(state)
+        Page.QR_AUTH, Page.QR -> ExportQrScreen(page, state, device, transfers)
+        Page.EDIT -> AccountEditor(state)
+        Page.REORDER -> ReorderScreen(state)
+        Page.SETTINGS, Page.ENABLE, Page.PASSWORD, Page.REMOVE_LOCK -> SecurityScreen(page, state, device, transfers)
     }
 }

@@ -15,7 +15,9 @@ import top.yukonga.authix.accounts.AccountCodec
 import top.yukonga.authix.accounts.AccountRepository
 import top.yukonga.authix.accounts.InvalidAccounts
 import top.yukonga.authix.accounts.currentCode
+import top.yukonga.authix.accounts.move
 import top.yukonga.authix.otp.OtpAuthUri
+import top.yukonga.authix.security.DeviceBinding
 import top.yukonga.authix.security.DeviceFailure
 import top.yukonga.authix.security.DeviceUnlock
 import top.yukonga.authix.security.LockSession
@@ -30,14 +32,21 @@ import top.yukonga.authix.transfer.TransferHost
 import top.yukonga.authix.transfer.backup.BackupV1
 import top.yukonga.authix.transfer.google.MigrationBatch
 import top.yukonga.authix.transfer.google.MigrationResult
+import top.yukonga.authix.vault.DeviceKey
+import top.yukonga.authix.vault.Protection
+import top.yukonga.authix.vault.VaultAccess
 import top.yukonga.authix.vault.VaultException
 import top.yukonga.authix.vault.VaultStore
+import top.yukonga.miuix.kmp.nav.core.NavController
+import top.yukonga.miuix.kmp.nav.core.NavKey
+import top.yukonga.miuix.kmp.nav.core.navBackStackOf
 import kotlin.time.Clock
 
-internal enum class Page {
+internal enum class Page : NavKey {
     LOADING, CREATE, LOCKED, HOME, EDIT, REORDER, SETTINGS, ENABLE, PASSWORD,
     CAMERA, IMPORT, QR_AUTH, QR,
-    RESTORE, NEW_MASTER, BACKUP_START, BACKUP_AUTH, BACKUP_PASSWORD, BACKUP_DONE,
+    RESTORE, RESTORE_SETUP, LOCK_SETUP, REMOVE_LOCK,
+    BACKUP_START, BACKUP_AUTH, BACKUP_PASSWORD, BACKUP_DONE,
 }
 
 class AuthixState(
@@ -45,15 +54,24 @@ class AuthixState(
     private val store: VaultStore,
     elapsed: () -> Long,
     private val prefs: Preferences,
+    automaticKey: DeviceKey,
     private val clipboard: CodeClipboard,
 ) {
     private val session = LockSession(elapsed)
-    internal var page by mutableStateOf(Page.LOADING)
+    // The ViewModel owns this in-memory stack. Never restore an unlocked route from a Bundle.
+    internal val navigation = NavController(navBackStackOf(Page.LOADING))
+    internal val page: Page get() = navigation.backStack.last() as Page
+    internal var blur by mutableStateOf(prefs.blur)
+        private set
+    internal var smoothCorners by mutableStateOf(prefs.smoothCorners)
         private set
     internal var busy by mutableStateOf(false)
         private set
     internal var error by mutableStateOf<String?>(null)
-    internal var quick by mutableStateOf(false)
+    internal val automatic = VaultAccess.Automatic(automaticKey)
+    internal var protection by mutableStateOf<Protection?>(null)
+        private set
+    internal var binding by mutableStateOf<DeviceBinding?>(null)
         private set
     internal var visible by mutableStateOf(false)
         private set
@@ -63,8 +81,15 @@ class AuthixState(
         private set
     internal var accounts by mutableStateOf<List<Account>>(emptyList())
         private set
-    internal var editing by mutableStateOf<String?>(null)
+    internal var draft by mutableStateOf<AccountDraft?>(null)
         private set
+    internal var order by mutableStateOf<List<Account>>(emptyList())
+        private set
+    internal var conflicts by mutableStateOf<Set<String>>(emptySet())
+        private set
+    internal var selectedGroup by mutableStateOf<String?>(null)
+        private set
+    private val editing get() = draft?.original?.id
     private val repository = AccountRepository(store)
     private var work: Job? = null
     private var timer: Job? = null
@@ -78,48 +103,66 @@ class AuthixState(
     internal var qr by mutableStateOf<QrMatrix?>(null)
         private set
 
-    fun start() = perform {
-        if (store.exists()) {
-            go(Page.LOCKED)
-            quick = store.hasDevice()
-        } else go(Page.CREATE)
+    fun start() = perform { loadGate() }
+
+    private suspend fun loadGate() {
+        binding = null
+        protection = store.protection()
+        when {
+            protection == null -> go(Page.CREATE)
+            protection == Protection.AUTOMATIC && visible -> open(automatic)
+            else -> go(Page.LOCKED)
+        }
     }
 
     internal fun go(next: Page) {
-        if ((page == Page.IMPORT || page == Page.NEW_MASTER) && next != Page.NEW_MASTER && next != Page.IMPORT) {
-            preview?.release(accounts)
-            preview = null
-            creatingFromBackup = false
+        if (page == next) return
+        val previous = page
+        val stack = navigation.backStack
+        if (next == Page.REORDER) order = accounts
+        when {
+            next in stack -> navigation.popUntil { it == next }
+            next == Page.LOADING || next == Page.LOCKED || next == Page.CREATE || next == Page.HOME -> {
+                navigation.popUntil { it == stack.first() }
+                navigation.replace(next)
+            }
+            previous == Page.RESTORE && next == Page.IMPORT ||
+                previous == Page.QR_AUTH && next == Page.QR -> navigation.replace(next)
+            // Backup occupies one stack entry. A write can finish after hide() returns to authorization.
+            previous == Page.BACKUP_START || previous == Page.BACKUP_AUTH ||
+                previous == Page.BACKUP_PASSWORD -> navigation.replace(next)
+            else -> navigation.push(next)
         }
-        if (page == Page.QR && next != page) {
+        releasePage(previous)
+    }
+
+    private fun releasePage(previous: Page) {
+        if (previous == Page.EDIT && Page.EDIT !in navigation.backStack) discardDraft()
+        if (previous == Page.REORDER) order = emptyList()
+        if (previous == Page.IMPORT || previous == Page.RESTORE_SETUP) {
+            if (page != Page.IMPORT && page != Page.RESTORE_SETUP) {
+                preview?.release(accounts)
+                preview = null
+                conflicts = emptySet()
+                creatingFromBackup = false
+            }
+        }
+        if (previous == Page.QR) {
             qr?.clear()
             qr = null
         }
-        page = next
         error = null
     }
 
-    fun canGoBack() = when (page) {
-        Page.LOADING, Page.CREATE, Page.LOCKED, Page.HOME -> false
-        else -> true
-    }
-
-    fun back() {
-        if (busy || !canGoBack()) return
-        go(when (page) {
-            Page.ENABLE, Page.PASSWORD, Page.BACKUP_START, Page.BACKUP_DONE -> Page.SETTINGS
-            Page.BACKUP_AUTH, Page.BACKUP_PASSWORD -> {
-                discardFile()
-                Page.SETTINGS
-            }
-            Page.NEW_MASTER -> Page.IMPORT
-            Page.RESTORE, Page.IMPORT -> {
-                discardFile()
-                if (creatingFromBackup) Page.CREATE else Page.HOME
-            }
-            Page.QR_AUTH, Page.QR -> Page.EDIT
-            else -> Page.HOME
-        })
+    internal fun back() {
+        if (busy) return
+        val previous = page
+        if (!navigation.pop()) return
+        when (previous) {
+            Page.RESTORE, Page.IMPORT, Page.BACKUP_AUTH, Page.BACKUP_PASSWORD -> discardFile()
+            else -> Unit
+        }
+        releasePage(previous)
     }
 
     fun hide() {
@@ -143,14 +186,18 @@ class AuthixState(
 
     fun resume() {
         timer?.cancel()
-        if (session.resume()) lock()
         visible = true
+        if (session.resume()) lock()
+        else if (page == Page.LOCKED && protection == Protection.AUTOMATIC && error == null) unlock(automatic)
     }
 
     fun dispose() {
         accounts.forEach(Account::clear)
         accounts = emptyList()
-        editing = null
+        discardDraft()
+        selectedGroup = null
+        order = emptyList()
+        conflicts = emptySet()
         discardFile()
         creatingFromBackup = false
         cancelBatch()
@@ -171,8 +218,7 @@ class AuthixState(
         go(Page.LOADING)
         perform {
             store.lock()
-            go(if (store.exists()) Page.LOCKED else Page.CREATE)
-            quick = store.hasDevice()
+            loadGate()
         }
     }
 
@@ -195,10 +241,20 @@ class AuthixState(
                     InvalidAccounts.Reason.FORMAT -> "账户数据格式无效。请检查数据来源，或在新设备上从有效的加密备份还原。"
                 }
             } catch (failure: DeviceFailure) {
-                error = failure.problem.description
+                if (current != generation) return@launch
+                if (failure.problem == DeviceFailure.Problem.INVALIDATED && protection?.hasDevice == true) {
+                    binding = DeviceBinding.INVALIDATED
+                }
+                error = when {
+                    failure.problem == DeviceFailure.Problem.INVALIDATED && protection == Protection.COMBINED ->
+                        "设备密钥已失效。请使用软件密码解锁，再到设置中重新绑定设备解锁。"
+                    else -> failure.problem.description
+                }
             } catch (failure: VaultException) {
                 error = when (failure.reason) {
-                    VaultException.Reason.INVALID -> "主密码不正确或保险库已损坏，请检查后重试。"
+                    VaultException.Reason.INVALID -> if (protection?.hasPassword == true) {
+                        "软件密码不正确或保险库已损坏，请检查后重试。"
+                    } else "无法验证保险库。请重试或在新设备上从加密备份还原。"
                     VaultException.Reason.STORAGE -> "无法读写保险库，请检查可用空间后重试。"
                     VaultException.Reason.LOCKED -> "保险库已锁定，请重新解锁。"
                     VaultException.Reason.STALE, VaultException.Reason.EXISTS -> "保险库已更改，请重新打开。"
@@ -209,13 +265,32 @@ class AuthixState(
         }
     }
 
-    internal fun create(password: String) = perform {
-        repository.save(emptyList(), newPassword = password)
-        go(Page.HOME)
+    internal fun setup(access: VaultAccess) = perform {
+        if (page == Page.CREATE && fileWaiting) return@perform
+        when (page) {
+            Page.CREATE, Page.RESTORE_SETUP -> {
+                val initial = if (page == Page.CREATE) emptyList() else {
+                    val current = preview?.takeIf { it.freshRestore } ?: throw TransferFailure("请重新预览备份。")
+                    current.rows.map { it.account }
+                }
+                repository.save(initial, createWith = access)
+                protection = access.protection
+                accounts = initial
+                go(Page.HOME)
+            }
+            Page.LOCK_SETUP -> {
+                store.changeLock(automatic, access)
+                protection = access.protection
+                go(Page.SETTINGS)
+            }
+            else -> return@perform
+        }
     }
 
-    internal fun unlock(password: String, device: DeviceUnlock?) = perform {
-        val bytes = if (device == null) store.unlock(password) else store.unlockWithDevice(device)
+    internal fun unlock(access: VaultAccess) = perform { open(access) }
+
+    private suspend fun open(access: VaultAccess) {
+        val bytes = store.unlock(access)
         try {
             accounts = repository.read(bytes)
             go(Page.HOME)
@@ -225,9 +300,33 @@ class AuthixState(
         }
     }
 
+    private fun discardDraft() {
+        draft?.clear()
+        draft = null
+    }
+
     internal fun edit(id: String?) {
-        editing = id
+        if (busy || page != Page.HOME) return
+        val original = if (id == null) null else accounts.firstOrNull { it.id == id } ?: return
+        draft = AccountDraft(original)
         go(Page.EDIT)
+    }
+
+    internal fun selectGroup(group: String?) {
+        selectedGroup = group
+    }
+
+    internal fun moveAccount(id: String, to: Int): Boolean {
+        if (busy || page != Page.REORDER || to !in order.indices) return false
+        val from = order.indexOfFirst { it.id == id }
+        if (from < 0 || from == to) return false
+        order = order.move(from, to)
+        return true
+    }
+
+    internal fun keepConflict(id: String, keep: Boolean) {
+        if (busy || page != Page.IMPORT) return
+        conflicts = if (keep) conflicts + id else conflicts - id
     }
 
     internal fun update(next: List<Account>) = perform {
@@ -235,6 +334,7 @@ class AuthixState(
         val retained = next.toHashSet()
         accounts.forEach { if (it !in retained) it.clear() }
         accounts = next
+        if (selectedGroup != null && next.none { it.group == selectedGroup }) selectedGroup = null
         go(Page.HOME)
     }
 
@@ -326,19 +426,9 @@ class AuthixState(
         go(Page.IMPORT)
     }
 
-    internal fun createRestored(password: String) = perform {
-        val current = preview ?: throw TransferFailure("请重新预览备份。")
-        if (!current.freshRestore) throw TransferFailure("请重新预览备份。")
-        val restored = current.rows.map { it.account }
-        repository.save(restored, newPassword = password)
-        accounts = restored
-        creatingFromBackup = false
-        go(Page.HOME)
-    }
-
-    internal fun authorizeBackup(password: String, device: DeviceUnlock?) = perform {
+    internal fun authorizeBackup(access: VaultAccess) = perform {
         val challenge = session.challenge("backup")
-        if (device == null) store.verify(password) else store.verifyWithDevice(device)
+        store.verify(access)
         if (!visible || page != Page.BACKUP_AUTH || destination == null) throw TransferFailure("请回到应用重新验证。")
         backupGrant = challenge
         go(Page.BACKUP_PASSWORD)
@@ -401,21 +491,22 @@ class AuthixState(
         }
     }
 
-    internal fun confirmImport(selected: Set<String>) {
+    internal fun confirmImport() {
+        if (busy || page != Page.IMPORT) return
         val current = preview ?: return
-        if (current.freshRestore) return go(Page.NEW_MASTER)
+        if (current.freshRestore) return go(Page.RESTORE_SETUP)
         try {
-            update(current.merge(accounts, selected))
+            update(current.merge(accounts, conflicts))
         } catch (failure: TransferFailure) {
             error = failure.description
         }
     }
 
-    internal fun exportQr(password: String, device: DeviceUnlock?, host: TransferHost) = perform {
+    internal fun exportQr(access: VaultAccess, host: TransferHost) = perform {
         val target = accounts.single { it.id == editing }
         val purpose = "qr:${target.id}"
         val challenge = session.challenge(purpose)
-        if (device == null) store.verify(password) else store.verifyWithDevice(device)
+        store.verify(access)
         val value = try {
             OtpAuthUri.encode(target.otp)
         } catch (_: IllegalArgumentException) {
@@ -435,25 +526,57 @@ class AuthixState(
         prefs.lockDelay = delay
     }
 
+    internal fun changeBlur(enabled: Boolean) {
+        blur = enabled
+        prefs.blur = enabled
+    }
+
+    internal fun changeCorners(enabled: Boolean) {
+        smoothCorners = enabled
+        prefs.smoothCorners = enabled
+    }
+
     internal fun theme(mode: Appearance) {
         appearance = mode
         prefs.appearance = mode
     }
 
+    internal suspend fun checkDevice(device: DeviceUnlock) {
+        if (protection?.hasDevice != true || binding == DeviceBinding.INVALIDATED) return
+        binding = device.bindingStatus()
+    }
+
     internal fun enable(password: String, device: DeviceUnlock) = perform {
-        store.enableDevice(password, device)
-        quick = true
+        if (protection == Protection.COMBINED) {
+            if (binding != DeviceBinding.INVALIDATED) return@perform
+            store.rebindDevice(password, device)
+        } else store.enableDevice(password, device)
+        binding = DeviceBinding.READY
+        protection = Protection.COMBINED
         go(Page.SETTINGS)
     }
 
     internal fun disable(device: DeviceUnlock) = perform {
         store.disableDevice()
-        quick = false
+        binding = null
+        protection = Protection.PASSWORD
         device.removeKey()
     }
 
-    internal fun changePassword(old: String, new: String) = perform {
-        store.changePassword(old, new)
+    internal fun changePassword(old: String, new: String, device: DeviceUnlock) = perform {
+        if (protection == Protection.DEVICE) {
+            store.addPassword(device, new)
+            protection = Protection.COMBINED
+        } else store.changePassword(old, new)
         go(Page.SETTINGS)
+    }
+
+    internal fun removeLock(current: VaultAccess, device: DeviceUnlock) = perform {
+        val hadDevice = protection?.hasDevice == true
+        store.changeLock(current, automatic)
+        binding = null
+        protection = Protection.AUTOMATIC
+        go(Page.SETTINGS)
+        if (hadDevice) device.removeKey()
     }
 }

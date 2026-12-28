@@ -24,44 +24,43 @@ class VaultStoreTest {
     @Test fun createLockAndColdStart() = runTest {
         val file = MemoryFile()
         val store = VaultStore(file)
-        assertFalse(store.exists())
-        assertFalse(store.hasDevice())
-        failure(Reason.INVALID) { store.create("", payload) }
+        assertNull(store.protection())
+        failure(Reason.INVALID) { store.create(VaultAccess.Password(""), payload) }
         assertNull(file.contents)
-        store.create(password, payload)
+        store.create(VaultAccess.Password(password), payload)
         val first = file.bytes
-        assertTrue(store.exists())
+        assertEquals(Protection.PASSWORD, store.protection())
         assertFalse(first.decodeToString().contains(password))
         assertFalse(first.decodeToString().contains(payload.decodeToString()))
-        failure(Reason.EXISTS) { store.create(password, replacement) }
-        failure(Reason.INVALID) { store.verify(password.trim()) }
-        store.verify(password)
+        failure(Reason.EXISTS) { store.create(VaultAccess.Password(password), replacement) }
+        failure(Reason.INVALID) { store.verify(VaultAccess.Password(password.trim())) }
+        store.verify(VaultAccess.Password(password))
         store.lock()
         failure(Reason.LOCKED) { store.save(replacement) }
-        failure(Reason.LOCKED) { store.verify(password) }
+        failure(Reason.LOCKED) { store.verify(VaultAccess.Password(password)) }
         val cold = VaultStore(file)
-        failure(Reason.INVALID) { cold.unlock(password.trim()) }
+        failure(Reason.INVALID) { cold.unlock(VaultAccess.Password(password.trim())) }
         failure(Reason.LOCKED) { cold.save(replacement) }
         assertContentEquals(first, file.contents)
-        assertContentEquals(payload, cold.unlock(password))
+        assertContentEquals(payload, cold.unlock(VaultAccess.Password(password)))
         cold.save(payload)
         assertFalse(first.contentEquals(file.contents))
         cold.save(replacement)
-        assertContentEquals(replacement, VaultStore(file).unlock(password))
+        assertContentEquals(replacement, VaultStore(file).unlock(VaultAccess.Password(password)))
     }
 
     @Test fun changingPasswordsRewrapsOnlyTheKeyAndKeepsDeviceAccess() = runTest {
         val file = MemoryFile()
         val store = VaultStore(file)
         val device = TestDevice()
-        store.create(password, payload)
+        store.create(VaultAccess.Password(password), payload)
         val initial = file.bytes
         failure(Reason.INVALID) { store.enableDevice("wrong", device) }
         assertNull(device.borrowed)
         store.enableDevice(password, device)
         assertTrue(checkNotNull(device.borrowed).all { it == 0.toByte() })
         val enabled = file.bytes
-        assertTrue(store.hasDevice())
+        assertEquals(Protection.COMBINED, store.protection())
         failure(Reason.INVALID) { store.changePassword("wrong", "new") }
         failure(Reason.INVALID) { store.changePassword(password, "") }
         assertContentEquals(enabled, file.contents)
@@ -72,16 +71,16 @@ class VaultStoreTest {
         assertContentEquals(initial.copyOfRange(initial.size - sealedSize, initial.size),
             changed.copyOfRange(changed.size - sealedSize, changed.size))
         store.lock()
-        failure(Reason.INVALID) { store.unlock(password) }
-        assertContentEquals(payload, store.unlockWithDevice(device))
+        failure(Reason.INVALID) { store.unlock(VaultAccess.Password(password)) }
+        assertContentEquals(payload, store.unlock(VaultAccess.Device(device)))
         assertTrue(checkNotNull(device.returned).all { it == 0.toByte() })
-        store.verifyWithDevice(device)
-        store.verify("new")
+        store.verify(VaultAccess.Device(device))
+        store.verify(VaultAccess.Password("new"))
         store.disableDevice()
         store.lock()
-        assertFalse(store.hasDevice())
-        failure(Reason.INVALID) { store.unlockWithDevice(device) }
-        assertContentEquals(payload, store.unlock("new"))
+        assertEquals(Protection.PASSWORD, store.protection())
+        failure(Reason.INVALID) { store.unlock(VaultAccess.Device(device)) }
+        assertContentEquals(payload, store.unlock(VaultAccess.Password("new")))
     }
 
     @Test fun rejectsMalformedFileAndCrossVaultWrappersWithoutRepairingIt() = runTest {
@@ -90,7 +89,7 @@ class VaultStoreTest {
         val device = TestDevice()
         for (target in listOf(file, other)) {
             val store = VaultStore(target)
-            store.create(password, payload)
+            store.create(VaultAccess.Password(password), payload)
             store.enableDevice(password, device)
             store.lock()
         }
@@ -98,7 +97,7 @@ class VaultStoreTest {
         val store = VaultStore(file)
         suspend fun reject(bytes: ByteArray) {
             file.contents = bytes
-            failure(Reason.INVALID) { store.unlock(password) }
+            failure(Reason.INVALID) { store.unlock(VaultAccess.Password(password)) }
             failure(Reason.LOCKED) { store.save(replacement) }
             assertContentEquals(bytes, file.contents)
         }
@@ -111,9 +110,9 @@ class VaultStoreTest {
         reject(original + 0.toByte())
         reject(byteArrayOf())
         reject(original.copyOf().also { other.bytes.copyInto(it, 29, 29, 105) })
-        failure(Reason.INVALID) { store.unlockWithDevice(device) }
+        failure(Reason.INVALID) { store.unlock(VaultAccess.Device(device)) }
         reject(original.copyOf().also { other.bytes.copyInto(it, 105, 105, 165) })
-        failure(Reason.EXISTS) { store.create(password, replacement) }
+        failure(Reason.EXISTS) { store.create(VaultAccess.Password(password), replacement) }
     }
 
     @Test fun deviceRefusalDoesNotDisableTheMasterOrGrantAccess() = runTest {
@@ -128,20 +127,96 @@ class VaultStoreTest {
             override suspend fun unwrap(wrapped: ByteArray, aad: ByteArray) = ByteArray(32)
             override suspend fun wrap(key: ByteArray, aad: ByteArray) = ByteArray(59)
         }
-        store.create(password, payload)
+        store.create(VaultAccess.Password(password), payload)
         val first = file.bytes
         assertFailsWith<CancellationException> { store.enableDevice(password, denied) }
         failure(Reason.INVALID) { store.enableDevice(password, wrongKey) }
         assertContentEquals(first, file.contents)
         store.enableDevice(password, device)
         val enabled = file.bytes
-        failure(Reason.INVALID) { store.verifyWithDevice(wrongKey) }
+        failure(Reason.INVALID) { store.verify(VaultAccess.Device(wrongKey)) }
         store.lock()
-        assertFailsWith<DeviceInvalidated> { store.unlockWithDevice(denied) }
-        failure(Reason.INVALID) { store.unlockWithDevice(wrongKey) }
+        assertFailsWith<DeviceInvalidated> { store.unlock(VaultAccess.Device(denied)) }
+        failure(Reason.INVALID) { store.unlock(VaultAccess.Device(wrongKey)) }
         failure(Reason.LOCKED) { store.save(replacement) }
         assertContentEquals(enabled, file.contents)
-        assertContentEquals(payload, store.unlock(password))
+        assertContentEquals(payload, store.unlock(VaultAccess.Password(password)))
+    }
+
+    @Test fun deviceOnlyCanAddARecoveryPasswordButCannotDropItsOnlyKey() = runTest {
+        val file = MemoryFile()
+        val store = VaultStore(file)
+        val device = TestDevice()
+        val screen = VaultAccess.Device(device)
+        val cancelled = object : DeviceKey by device {
+            override suspend fun wrap(key: ByteArray, aad: ByteArray): ByteArray = throw CancellationException()
+        }
+        assertFailsWith<CancellationException> { store.create(VaultAccess.Device(cancelled), payload) }
+        assertNull(file.read())
+        store.create(screen, payload)
+        assertEquals(Protection.DEVICE, store.protection())
+        failure(Reason.INVALID) { store.disableDevice() }
+        store.lock()
+        failure(Reason.INVALID) { store.unlock(VaultAccess.Automatic(device)) }
+        failure(Reason.INVALID) { store.unlock(VaultAccess.Password(password)) }
+        assertContentEquals(payload, store.unlock(screen))
+        store.addPassword(device, password)
+        assertEquals(Protection.COMBINED, store.protection())
+        store.lock()
+        assertContentEquals(payload, store.unlock(VaultAccess.Password(password)))
+        store.disableDevice()
+        assertEquals(Protection.PASSWORD, store.protection())
+        assertContentEquals(payload, VaultStore(file).unlock(VaultAccess.Password(password)))
+    }
+
+    @Test fun rebindingNeedsThePasswordAndOnlyCommitsAfterDeviceApproval() = runTest {
+        val file = MemoryFile()
+        val store = VaultStore(file)
+        val old = TestDevice()
+        val fresh = TestDevice()
+        store.create(VaultAccess.Password(password), payload)
+        store.enableDevice(password, old)
+        val before = file.bytes
+        failure(Reason.INVALID) { store.rebindDevice("wrong", fresh) }
+        assertNull(fresh.borrowed)
+        val cancelled = object : DeviceKey by fresh {
+            override suspend fun wrap(key: ByteArray, aad: ByteArray): ByteArray = throw CancellationException()
+        }
+        assertFailsWith<CancellationException> { store.rebindDevice(password, cancelled) }
+        assertContentEquals(before, file.bytes)
+        assertContentEquals(payload, VaultStore(file).unlock(VaultAccess.Device(old)))
+        store.rebindDevice(password, fresh)
+        assertContentEquals(payload, VaultStore(file).unlock(VaultAccess.Device(fresh)))
+        assertContentEquals(payload, VaultStore(file).unlock(VaultAccess.Password(password)))
+    }
+
+    @Test fun changingLockIsAtomicAndAutomaticAccessCannotOpenProtectedData() = runTest {
+        val file = MemoryFile()
+        val store = VaultStore(file)
+        val key = TestDevice()
+        val automatic = VaultAccess.Automatic(key)
+        val screen = VaultAccess.Device(TestDevice())
+        store.create(automatic, payload)
+        assertFalse(file.bytes.decodeToString().contains(payload.decodeToString()))
+        assertEquals(Protection.AUTOMATIC, store.protection())
+        failure(Reason.INVALID) { store.verify(screen) }
+        store.lock()
+        assertContentEquals(payload, store.unlock(automatic))
+        file.writeError = IllegalStateException("full")
+        failure(Reason.STORAGE) { store.changeLock(automatic, screen) }
+        file.writeError = null
+        assertContentEquals(payload, VaultStore(file).unlock(automatic))
+        store.changeLock(automatic, screen)
+        val protected = file.bytes
+        failure(Reason.INVALID) { store.changeLock(VaultAccess.Password("incorrect"), automatic) }
+        assertContentEquals(protected, file.bytes)
+        failure(Reason.INVALID) { VaultStore(file).unlock(automatic) }
+        store.save(replacement)
+        assertContentEquals(replacement, VaultStore(file).unlock(screen))
+        store.changeLock(screen, automatic)
+        assertContentEquals(replacement, VaultStore(file).unlock(automatic))
+        file.contents = file.bytes.copyOf().apply { this[24] = 2 }
+        failure(Reason.INVALID) { VaultStore(file).unlock(automatic) }
     }
 
     @Test fun callerCancellationAndLockBothInvalidatePendingAuthentication() = runTest {
@@ -163,21 +238,21 @@ class VaultStoreTest {
                 return device.unwrap(wrapped, aad)
             }
         }
-        store.create(password, payload)
+        store.create(VaultAccess.Password(password), payload)
         val bind = launch { store.enableDevice(password, slow) }
         val borrowed = wrapping.await()
         bind.cancelAndJoin()
         assertTrue(borrowed.all { it == 0.toByte() })
-        assertFalse(store.hasDevice())
+        assertEquals(Protection.PASSWORD, store.protection())
         store.enableDevice(password, device)
         store.lock()
-        val attempt = async { store.unlockWithDevice(slow) }
+        val attempt = async { store.unlock(VaultAccess.Device(slow)) }
         opening.await()
         store.lock()
         resume.complete(Unit)
         assertFailsWith<CancellationException> { attempt.await() }
         failure(Reason.LOCKED) { store.save(replacement) }
-        assertContentEquals(payload, store.unlockWithDevice(device))
+        assertContentEquals(payload, store.unlock(VaultAccess.Device(device)))
     }
 
     @Test fun staleAuthorizationCannotUndoAnEdit() = runTest {
@@ -193,42 +268,42 @@ class VaultStoreTest {
                 return device.wrap(key, aad)
             }
         }
-        store.create(password, payload)
+        store.create(VaultAccess.Password(password), payload)
         val binding = launch { failure(Reason.STALE) { store.enableDevice(password, slow) } }
         entered.await()
         store.save(replacement)
         resume.complete(Unit)
         binding.join()
-        assertFalse(store.hasDevice())
+        assertEquals(Protection.PASSWORD, store.protection())
         val second = VaultStore(file)
-        assertContentEquals(replacement, second.unlock(password))
+        assertContentEquals(replacement, second.unlock(VaultAccess.Password(password)))
         second.save(payload)
         failure(Reason.STALE) { store.save(replacement) }
-        failure(Reason.STALE) { store.verify(password) }
-        assertContentEquals(payload, VaultStore(file).unlock(password))
+        failure(Reason.STALE) { store.verify(VaultAccess.Password(password)) }
+        assertContentEquals(payload, VaultStore(file).unlock(VaultAccess.Password(password)))
     }
 
     @Test fun storageErrorsAreSanitizedAndLeaveTheCommittedSnapshotUsable() = runTest {
         val file = MemoryFile()
         val store = VaultStore(file)
         file.readError = IllegalStateException(password)
-        failure(Reason.STORAGE) { store.exists() }
-        failure(Reason.STORAGE) { store.create(password, payload) }
+        failure(Reason.STORAGE) { store.protection() }
+        failure(Reason.STORAGE) { store.create(VaultAccess.Password(password), payload) }
         file.readError = null
         file.writeError = IllegalStateException(payload.decodeToString())
-        failure(Reason.STORAGE) { store.create(password, payload) }
+        failure(Reason.STORAGE) { store.create(VaultAccess.Password(password), payload) }
         failure(Reason.LOCKED) { store.save(payload) }
         file.writeError = null
-        store.create(password, payload)
+        store.create(VaultAccess.Password(password), payload)
         val first = file.bytes
         file.writeError = IllegalStateException(password)
         failure(Reason.STORAGE) { store.changePassword(password, "new") }
         failure(Reason.STORAGE) { store.save(replacement) }
         assertContentEquals(first, file.contents)
-        assertContentEquals(payload, VaultStore(file).unlock(password))
+        assertContentEquals(payload, VaultStore(file).unlock(VaultAccess.Password(password)))
         file.writeError = null
         store.save(replacement)
-        assertContentEquals(replacement, VaultStore(file).unlock(password))
+        assertContentEquals(replacement, VaultStore(file).unlock(VaultAccess.Password(password)))
     }
 
     @Test fun payloadLimitAppliesBeforeCreationAndDuringUpdates() = runTest {
@@ -236,12 +311,12 @@ class VaultStoreTest {
         val store = VaultStore(file)
         val limit = 8 * 1024 * 1024
         val oversized = ByteArray(limit + 1)
-        failure(Reason.INVALID) { store.create(password, oversized) }
-        assertFalse(store.exists())
+        failure(Reason.INVALID) { store.create(VaultAccess.Password(password), oversized) }
+        assertNull(store.protection())
         val maximum = ByteArray(limit).apply { this[lastIndex] = 1 }
-        store.create(password, maximum)
+        store.create(VaultAccess.Password(password), maximum)
         failure(Reason.INVALID) { store.save(oversized) }
-        assertTrue(maximum.contentEquals(VaultStore(file).unlock(password)))
+        assertTrue(maximum.contentEquals(VaultStore(file).unlock(VaultAccess.Password(password))))
     }
 
     private inline fun failure(reason: Reason, block: () -> Unit) {

@@ -2,7 +2,6 @@ package top.yukonga.authix
 
 import android.os.Bundle
 import android.view.WindowManager
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -26,10 +25,12 @@ class MainActivity : FragmentActivity() {
         val state = model.state
         val transfers = AndroidTransfers(this, model)
         setContent {
+            // Observe window changes even when the app overrides the system theme.
+            val configuration = LocalConfiguration.current
             val light = when (state.appearance) {
                 Appearance.LIGHT -> true
                 Appearance.DARK -> false
-                Appearance.SYSTEM -> !LocalConfiguration.current.isNightModeActive
+                Appearance.SYSTEM -> !configuration.isNightModeActive
             }
             SideEffect {
                 WindowCompat.getInsetsController(window, window.decorView).apply {
@@ -37,8 +38,7 @@ class MainActivity : FragmentActivity() {
                     isAppearanceLightNavigationBars = light
                 }
             }
-            BackHandler(state.canGoBack(), state::back)
-            AuthixApp(state, device, transfers)
+            AuthixApp(state, device, transfers, inMultiWindow = isInMultiWindowMode)
         }
     }
 

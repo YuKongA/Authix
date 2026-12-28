@@ -11,8 +11,10 @@ import top.yukonga.authix.otp.Otp
 import top.yukonga.authix.otp.codeAt
 import top.yukonga.authix.transfer.TransferFailure
 import top.yukonga.authix.vault.DeviceKey
+import top.yukonga.authix.vault.Protection
 import top.yukonga.authix.vault.VaultException
 import top.yukonga.authix.vault.VaultFile
+import top.yukonga.authix.vault.VaultAccess
 import top.yukonga.authix.vault.VaultStore
 import top.yukonga.authix.vault.useKey
 import kotlin.test.Test
@@ -123,16 +125,16 @@ class BackupTest {
 
     @Test fun coldRestoreDoesNotCarryOverMasterOrDeviceWrapper() = runTest {
         val source = VaultStore(MemoryFile())
-        AccountRepository(source).save(accounts, newPassword = "源设备主密码")
+        AccountRepository(source).save(accounts, createWith = VaultAccess.Password("源设备主密码"))
         val device = object : DeviceKey {
             private val deviceKey = Crypto.random(32)
             override suspend fun wrap(key: ByteArray, aad: ByteArray) = Crypto.seal(deviceKey, key, aad)
             override suspend fun unwrap(wrapped: ByteArray, aad: ByteArray) = Crypto.open(deviceKey, wrapped, aad)
         }
         source.enableDevice("源设备主密码", device)
-        assertTrue(source.hasDevice())
+        assertEquals(Protection.COMBINED, source.protection())
         source.lock()
-        val live = AccountRepository(source).read(source.unlockWithDevice(device))
+        val live = AccountRepository(source).read(source.unlock(VaultAccess.Device(device)))
         val file = BackupV1.encode(live, password)
         live.forEach(Account::clear)
         source.lock()
@@ -140,15 +142,15 @@ class BackupTest {
         val destination = MemoryFile()
         val target = VaultStore(destination)
         val imported = BackupV1.decode(file, password)
-        AccountRepository(target).save(imported, newPassword = "新设备主密码")
+        AccountRepository(target).save(imported, createWith = VaultAccess.Password("新设备主密码"))
         imported.forEach(Account::clear)
         target.lock()
         val cold = VaultStore(destination)
-        assertFalse(cold.hasDevice())
-        assertFailsWith<VaultException> { cold.unlockWithDevice(device) }
-        assertFailsWith<VaultException> { cold.unlock("源设备主密码") }
-        assertFailsWith<VaultException> { cold.unlock(password) }
-        val restored = AccountRepository(cold).read(cold.unlock("新设备主密码"))
+        assertEquals(Protection.PASSWORD, cold.protection())
+        assertFailsWith<VaultException> { cold.unlock(VaultAccess.Device(device)) }
+        assertFailsWith<VaultException> { cold.unlock(VaultAccess.Password("源设备主密码")) }
+        assertFailsWith<VaultException> { cold.unlock(VaultAccess.Password(password)) }
+        val restored = AccountRepository(cold).read(cold.unlock(VaultAccess.Password("新设备主密码")))
         assertTrue(AccountCodec.encode(accounts).contentEquals(AccountCodec.encode(restored)))
         accounts.forEachIndexed { index, account ->
             val rollover = account.otp.period * 1000L

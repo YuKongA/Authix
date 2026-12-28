@@ -33,7 +33,7 @@ class AccountFlowTest {
             override suspend fun wrap(key: ByteArray, aad: ByteArray): ByteArray = error("Unexpected device use")
             override suspend fun unwrap(wrapped: ByteArray, aad: ByteArray): ByteArray = error("Unexpected device use")
         }
-        val state = AuthixState(scope, VaultStore(AtomicVaultFile(dir)), { 0L }, AndroidPreferences(ctx)) { copied = it }
+        val state = AuthixState(scope, VaultStore(AtomicVaultFile(dir)), { 0L }, AndroidPreferences(ctx), device) { copied = it }
         fun awaitText(label: String) = compose.waitUntil(12_000) { compose.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
         fun enter(label: String, text: String) = compose.onNode(hasContentDescription(label) and hasSetTextAction()).performTextInput(text)
         try {
@@ -45,11 +45,13 @@ class AccountFlowTest {
                 override suspend fun encode(value: String): Nothing = error("Unexpected export")
                 @Composable override fun Camera() { error("Unexpected camera") }
             }
-            compose.setContent { AuthixApp(state, device, transfers) }
+            compose.setContent { AuthixApp(state, device, transfers, inMultiWindow = false) }
             compose.runOnIdle { state.start(); state.resume() }
             awaitText("创建保险库")
-            enter("设置主密码", "SampleTestPassword")
-            enter("确认主密码", "SampleTestPassword")
+            compose.onNodeWithText("跳过应用锁").performScrollTo().performClick()
+            compose.onNodeWithText("取消").performClick()
+            enter("设置软件密码", "SampleTestPassword")
+            enter("确认软件密码", "SampleTestPassword")
             compose.onNodeWithText("创建保险库").performClick()
             awaitText("还没有账户")
             compose.onNodeWithContentDescription("添加账户").performClick()
@@ -69,7 +71,7 @@ class AccountFlowTest {
             compose.runOnIdle { state.lock() }
             awaitText("解锁")
             compose.onNodeWithText("AccountTest").assertDoesNotExist()
-            enter("主密码", "SampleTestPassword")
+            enter("软件密码", "SampleTestPassword")
             compose.onNodeWithText("解锁").performClick()
             awaitText("AccountTest")
         } finally {

@@ -21,7 +21,9 @@ class AppVisibility(application: Application) : AndroidViewModel(application) {
     // Keep only the request generation across rotation, never a URI or an activity.
     internal var pickerGeneration = -1L
     val clipboard = AndroidClipboard(application, viewModelScope)
-    val state = AuthixState(viewModelScope, store, SystemClock::elapsedRealtime, AndroidPreferences(application), clipboard)
+    val state = AuthixState(
+        viewModelScope, store, SystemClock::elapsedRealtime, AndroidPreferences(application), AndroidVaultKey(), clipboard,
+    )
     private val screenOff = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action == Intent.ACTION_SCREEN_OFF) state.lock()

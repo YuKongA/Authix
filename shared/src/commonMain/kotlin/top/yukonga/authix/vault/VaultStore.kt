@@ -35,40 +35,63 @@ interface DeviceKey {
 class VaultStore(private val file: VaultFile) {
     private val session = VaultSession()
 
-    suspend fun exists(): Boolean = withContext(Dispatchers.Default) { read() != null }
-
-    suspend fun hasDevice(): Boolean = withContext(Dispatchers.Default) {
-        read()?.let { VaultEnvelope.parse(it).hasDevice } ?: false
+    /** Only a missing file means first run. A malformed envelope must never open setup. */
+    suspend fun protection(): Protection? = withContext(Dispatchers.Default) {
+        read()?.let { VaultEnvelope.parse(it).protection }
     }
 
-    suspend fun create(password: String, payload: ByteArray) = session.attempt { epoch ->
+    suspend fun create(access: VaultAccess, payload: ByteArray) = session.attempt { epoch ->
         withContext(Dispatchers.Default) {
             if (read() != null) throw VaultException(EXISTS)
-            guarded(INVALID) { Crypto.random(VaultEnvelope.KEY_SIZE) }.useKey { key ->
-                val snapshot = VaultEnvelope.create(key, password, payload)
-                session.install(epoch, snapshot, key) { replace(null, snapshot) }
-            }
+            installFresh(epoch, null, access, payload)
         }
     }
 
-    suspend fun unlock(password: String): ByteArray = open { it.unwrapPassword(password) }
+    suspend fun verify(access: VaultAccess) = authorize(access)
 
-    suspend fun unlockWithDevice(device: DeviceKey): ByteArray = open { it.unwrapDevice(device) }
-
-    suspend fun verify(password: String) = authorize({ it.unwrapPassword(password) })
-
-    suspend fun verifyWithDevice(device: DeviceKey) = authorize({ it.unwrapDevice(device) })
-
-    suspend fun changePassword(old: String, new: String) = authorize({ it.unwrapPassword(old) }) { vault, key ->
+    suspend fun changePassword(old: String, new: String) = authorize(VaultAccess.Password(old)) { vault, key ->
         vault.changePassword(key, new)
     }
 
-    suspend fun enableDevice(password: String, device: DeviceKey) = authorize({ it.unwrapPassword(password) }) { vault, key ->
+    suspend fun addPassword(device: DeviceKey, password: String) = authorize(VaultAccess.Device(device)) { vault, key ->
+        if (vault.protection != Protection.DEVICE) throw VaultException(INVALID)
+        vault.changePassword(key, password)
+    }
+
+    suspend fun enableDevice(password: String, device: DeviceKey) = authorize(VaultAccess.Password(password)) { vault, key ->
+        if (vault.protection != Protection.PASSWORD) throw VaultException(INVALID)
+        vault.changeDevice(key, device)
+    }
+
+    internal suspend fun rebindDevice(password: String, device: DeviceKey) = authorize(VaultAccess.Password(password)) { vault, key ->
+        if (vault.protection != Protection.COMBINED) throw VaultException(INVALID)
         vault.changeDevice(key, device)
     }
 
     suspend fun disableDevice() = session.update { vault, key ->
-        if (vault.hasDevice) replace(vault, vault.changeDevice(key, null)) else vault
+        if (vault.protection != Protection.COMBINED) throw VaultException(INVALID)
+        replace(vault, vault.changeDevice(key, null))
+    }
+
+    /** Crossing the app-lock boundary rotates the data key, not just the wrapping method. */
+    suspend fun changeLock(current: VaultAccess, next: VaultAccess) = session.attempt { epoch ->
+        val vault = session.snapshot(epoch)
+        if ((vault.protection == Protection.AUTOMATIC) == (next is VaultAccess.Automatic)) throw VaultException(INVALID)
+        withContext(Dispatchers.Default) {
+            vault.unwrap(current).useKey { old ->
+                vault.authenticate(old)
+                vault.decrypt(old).useKey { payload ->
+                    installFresh(epoch, vault, next, payload)
+                }
+            }
+        }
+    }
+
+    private suspend fun installFresh(epoch: Long, previous: VaultEnvelope?, access: VaultAccess, payload: ByteArray) {
+        guarded(INVALID) { Crypto.random(VaultEnvelope.KEY_SIZE) }.useKey { key ->
+            val snapshot = VaultEnvelope.create(key, access, payload)
+            session.install(epoch, snapshot, key) { replace(previous, snapshot) }
+        }
     }
 
     suspend fun save(payload: ByteArray) = session.update { vault, key ->
@@ -77,7 +100,7 @@ class VaultStore(private val file: VaultFile) {
 
     suspend fun lock() = session.lock()
 
-    private suspend fun open(unwrap: suspend (VaultEnvelope) -> ByteArray): ByteArray {
+    suspend fun unlock(access: VaultAccess): ByteArray {
         // Keep ownership across dispatcher hops: cancellation on the return hop
         // must not leak an unclaimed key or payload, or install an unlocked session.
         var key: ByteArray? = null
@@ -86,7 +109,7 @@ class VaultStore(private val file: VaultFile) {
             session.attempt { epoch ->
                 val vault = withContext(Dispatchers.Default) {
                     val snapshot = VaultEnvelope.parse(read() ?: throw VaultException(INVALID))
-                    val candidate = unwrap(snapshot)
+                    val candidate = snapshot.unwrap(access)
                     key = candidate
                     snapshot.authenticate(candidate)
                     payload = snapshot.decrypt(candidate)
@@ -103,12 +126,12 @@ class VaultStore(private val file: VaultFile) {
     }
 
     private suspend fun authorize(
-        unwrap: suspend (VaultEnvelope) -> ByteArray,
+        access: VaultAccess,
         change: (suspend (VaultEnvelope, ByteArray) -> VaultEnvelope)? = null,
     ) = session.attempt { epoch ->
         val vault = session.snapshot(epoch)
         withContext(Dispatchers.Default) {
-            unwrap(vault).useKey { key ->
+            vault.unwrap(access).useKey { key ->
                 vault.authenticate(key)
                 currentCoroutineContext().ensureActive()
                 if (change == null) {

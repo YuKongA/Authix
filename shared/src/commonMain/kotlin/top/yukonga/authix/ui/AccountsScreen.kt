@@ -1,20 +1,24 @@
 package top.yukonga.authix.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -27,125 +31,259 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import top.yukonga.authix.accounts.Account
-import top.yukonga.authix.transfer.TransferHost
-import top.yukonga.authix.ui.transfer.ResumeFile
-import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
-import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.authix.otp.Otp
 import top.yukonga.authix.otp.codeAt
 import top.yukonga.authix.otp.remainingSeconds
+import top.yukonga.authix.transfer.TransferHost
+import top.yukonga.authix.ui.transfer.ResumeFile
 import top.yukonga.miuix.kmp.basic.*
+import top.yukonga.miuix.kmp.glass.*
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
+import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.symbol.Symbol
+import top.yukonga.miuix.kmp.symbol.VariableSymbol
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.overScrollHorizontal
+import top.yukonga.miuix.kmp.utils.overScrollVertical
 import kotlin.time.Clock
 
 @Composable
 internal fun AccountsScreen(state: AuthixState, transfers: TransferHost) {
-    var adding by remember { mutableStateOf(false) }
-    val search = remember { TextFieldState() }
-    var searching by remember { mutableStateOf(false) }
-    var group by remember { mutableStateOf<String?>(null) }
+    val add = remember { ModalFocus() }
+    val search = remember { ModalFocus() }
+    val searching = search.visible
     val accounts = state.accounts
-    val groups = remember(accounts) { accounts.map { it.group }.distinct().filter { it.isNotEmpty() } }
-    val query = if (searching) search.text.toString().trim() else ""
-    val shown = remember(accounts, query, group) { accounts.filter { it.matches(query, group) } }
-    Scaffold(
-        topBar = {
-            TopAppBar("验证器", actions = {
-                if (accounts.isNotEmpty()) Tool(MiuixIcons.Symbol.Search, if (searching) "关闭搜索" else "搜索") { searching = !searching }
-                if (accounts.size > 1) Tool(MiuixIcons.Symbol.Sort1, "账户排序") { state.go(Page.REORDER) }
-                Tool(MiuixIcons.Symbol.Settings, "设置") { state.go(Page.SETTINGS) }
-            })
+    val groups = remember(accounts) { accounts.map { it.group }.filter { it.isNotEmpty() }.distinct() }
+    val labels = remember(groups) {
+        listOf("全部") + if ("全部" in groups) groups.map { "分组：$it" } else groups
+    }
+    val group = state.selectedGroup
+    val selected = if (group == null) 0 else groups.indexOf(group) + 1
+    val filtered = remember(accounts, group) { if (group == null) accounts else accounts.filter { it.group == group } }
+    val scroll = MiuixScrollBehavior()
+    val list = rememberLazyListState()
+    val blur = LocalPageBackdrop.current != null
+    val searchAlpha = rememberGlassSearchBarAlpha(searching)
+    val safe = safeInsets()
+    val horizontal = safe.only(WindowInsetsSides.Horizontal)
+    val background = search.background().then(add.background())
+    // A keyed list preserves its visible account when a notice is inserted before it.
+    LaunchedEffect(state.page, state.error, state.progress, state.fileWaiting) {
+        if (state.page == Page.HOME && (state.error != null || state.progress != null || state.fileWaiting)) {
+            list.scrollToItem(0)
+        }
+    }
+    var fabFocused by remember { mutableStateOf(false) }
+    GlassPage(
+        title = "验证器",
+        scrolled = list.canScrollBackward,
+        scroll = scroll,
+        modifier = background,
+        barModifier = Modifier.glassSearchBarTransition(searching, blur) { searchAlpha.value },
+        actions = {
+            if (accounts.isNotEmpty()) {
+                BarAction(MiuixIcons.Symbol.Search, "搜索", Modifier.focusRequester(search.trigger), search::open)
+            }
+            if (accounts.size > 1) BarAction(MiuixIcons.Symbol.Sort1, "账户排序") { state.go(Page.REORDER) }
+            BarAction(MiuixIcons.Symbol.Settings, "设置") { state.go(Page.SETTINGS) }
         },
-        floatingActionButton = {
-            FloatingActionButton({ if (!state.busy) adding = true }) {
+        tabs = { bars ->
+            if (groups.isNotEmpty()) {
+                // GlassScrollableTabRow owns its horizontalScroll and has no effect parameter.
+                CompositionLocalProvider(LocalOverscrollFactory provides null) {
+                    GlassScrollableTabRow(
+                        tabs = labels, selectedIndex = selected, backdrop = bars,
+                        onSelect = { state.selectGroup(groups.getOrNull(it - 1)); list.requestScrollToItem(0) },
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).overScrollHorizontal(),
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                    )
+                }
+            }
+        },
+        floating = { bars ->
+            if (!searching) GlassFloatingActionButton(
+                onClick = { if (!state.busy) add.open() }, backdrop = bars,
+                modifier = Modifier.windowInsetsPadding(horizontal).padding(end = 8.dp, bottom = 12.dp)
+                    .focusRequester(add.trigger).onFocusChanged { fabFocused = it.isFocused }
+                    .then(if (fabFocused) Modifier.border(2.dp, MiuixTheme.colorScheme.onSurface, CircleShape) else Modifier),
+            ) {
                 Symbol(MiuixIcons.Symbol.Add, "添加账户", Modifier.size(26.dp), tint = MiuixTheme.colorScheme.onPrimary)
             }
         },
     ) { padding ->
-        OverlayBottomSheet(show = adding, title = "添加账户", onDismissRequest = { adding = false }) {
-            Column(Modifier.navigationBarsPadding().verticalScroll(rememberScrollState())) {
-                ArrowPreference("扫描二维码", summary = "支持 Google Authenticator 批量迁入", onClick = {
-                    adding = false
-                    transfers.requestCamera()
-                })
-                ArrowPreference("从图片识别", onClick = { adding = false; transfers.chooseImage() })
-                ArrowPreference("手动输入", onClick = { adding = false; state.edit(null) })
-                ArrowPreference("导入备份", enabled = state.progress == null, onClick = { adding = false; transfers.openBackup() })
-            }
-        }
-        Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding(), Alignment.TopCenter) {
-            Column(Modifier.widthIn(max = 660.dp).fillMaxSize().padding(horizontal = 16.dp)) {
-                if (searching) {
-                    TextField(search, Modifier.fillMaxWidth().padding(bottom = 12.dp), label = "搜索服务或账户",
-                        lineLimits = TextFieldLineLimits.SingleLine)
-                }
-                if (groups.isNotEmpty()) {
-                    Row(Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Choice("全部", group == null) { group = null }
-                        for (item in groups) Choice(item, group == item) { group = item }
-                    }
-                }
+        CodeList(filtered, state, list, padding, Modifier.pageScroll(scroll),
+            active = !searching && state.page == Page.HOME, header = {
                 if (state.fileWaiting) ResumeFile(state)
-                state.progress?.let { batch ->
-                    Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
-                        Text("Google Authenticator · ${batch.received}/${batch.total}", fontWeight = FontWeight.Medium)
-                        Hint("继续添加同一批次的二维码。全部收齐后才可导入，锁定会清除本次进度。")
-                        Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Choice("扫码", true, transfers::requestCamera)
-                            Choice("选图片", false, transfers::chooseImage)
-                            Choice("取消迁移", false, state::cancelBatch)
-                        }
-                    }
-                }
+                if (state.progress != null) MigrationProgress(state, transfers)
                 ErrorText(state.error)
+            })
+    }
+    AddAccountSheet(add, state, transfers)
+    // The library owns the search text. Do not put account names or searches in saved state.
+    CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
+        val results = rememberLazyListState()
+        val resultBounce = remember { mutableFloatStateOf(0f) }
+        val top = safe.only(WindowInsetsSides.Top)
+        GlassSearchOverlay(
+            expanded = searching,
+            onDismissRequest = search::dismiss,
+            label = "搜索服务或账户", topInsets = top, horizontalInsetsModifier = Modifier.windowInsetsPadding(horizontal),
+            blurEnabled = blur,
+            scrollOffset = {
                 when {
-                    accounts.isEmpty() -> Column(
-                        Modifier.fillMaxSize().padding(bottom = 72.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
-                    ) {
-                        Box(Modifier.size(84.dp).background(MiuixTheme.colorScheme.primary.copy(alpha = .1f), CircleShape), Alignment.Center) {
-                            Symbol(MiuixIcons.Symbol.Key, null, Modifier.size(42.dp), tint = MiuixTheme.colorScheme.primary)
-                        }
-                        Text("还没有账户", fontWeight = FontWeight.Medium, fontSize = 20.sp)
-                        Hint("点右下角的加号，添加第一个验证码。")
-                    }
-                    shown.isEmpty() -> {
-                        Hint("没有匹配的账户")
-                        TextButton("清除筛选", { searching = false; group = null; search.edit { replace(0, length, "") } })
-                    }
-                    else -> CodeList(shown, state::copy, state::edit)
+                    results.layoutInfo.totalItemsCount == 0 -> 0f
+                    results.firstVisibleItemIndex > 0 -> Float.MAX_VALUE
+                    else -> results.firstVisibleItemScrollOffset - resultBounce.floatValue
                 }
+            },
+        ) { query ->
+            // rc06 keeps the result slot composed until the exit animation has finished.
+            DisposableEffect(search) {
+                onDispose { search.finishExit(returnFocus = !search.visible && state.page == Page.HOME) }
+            }
+            val matches = remember(filtered, query) {
+                val term = query.trim()
+                if (term.isEmpty()) filtered else filtered.filter { it.matches(term, null) }
+            }
+            LaunchedEffect(query) { results.scrollToItem(0) }
+            val padding = PaddingValues(
+                top = top.asPaddingValues().calculateTopPadding() + GlassSearchOverlayDefaults.BarHeight +
+                    GlassSearchOverlayDefaults.VerticalPadding * 2,
+                bottom = safe.asPaddingValues().calculateBottomPadding(),
+            )
+            Box(Modifier.fillMaxSize().windowInsetsPadding(horizontal), Alignment.TopCenter) {
+                CodeList(matches, state, results, padding,
+                    modifier = Modifier.overScrollVertical(onOffsetChanged = { resultBounce.floatValue = it }),
+                    active = searching && state.page == Page.HOME,
+                    onClear = {
+                        state.selectGroup(null)
+                        list.requestScrollToItem(0)
+                        search.dismiss()
+                    })
             }
         }
     }
 }
 
 @Composable
-private fun CodeList(accounts: List<Account>, copy: (Account) -> Unit, edit: (String) -> Unit) {
-    val tick = produceState(Clock.System.now().toEpochMilliseconds()) {
+private fun AddAccountSheet(focus: ModalFocus, state: AuthixState, host: TransferHost) {
+    fun choose(action: () -> Unit) {
+        if (!focus.visible || state.busy || state.page != Page.HOME) return
+        focus.dismiss()
+        action()
+    }
+    val scene = LocalPageBackdrop.current
+    val scroll = rememberScrollState()
+    val bounce = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(focus.visible) { if (focus.visible) scroll.scrollTo(0) }
+    GlassBottomSheet(
+        show = focus.visible, title = "添加账户", backdrop = scene, progressiveBlur = scene != null,
+        scrollOffset = { scroll.value - bounce.floatValue },
+        onDismissRequest = focus::dismiss,
+        onDismissFinished = { focus.finishExit(returnFocus = state.page == Page.HOME) },
+    ) { padding ->
+        val bottom = safeInsets().only(WindowInsetsSides.Bottom)
+        focus.Panel(Modifier.windowInsetsPadding(bottom), scroll, onOffsetChanged = { bounce.floatValue = it }) {
+            GlassCard(Modifier.fillMaxWidth().padding(padding).padding(bottom = 12.dp)) {
+                ArrowPreference("扫描二维码", summary = "支持 Google Authenticator 批量迁入",
+                    modifier = Modifier.focusRequester(focus.first), enabled = focus.visible,
+                    startAction = { SheetIcon(MiuixIcons.Symbol.Scan) }, onClick = { choose(host::requestCamera) })
+                ArrowPreference("从图片识别", enabled = focus.visible,
+                    startAction = { SheetIcon(MiuixIcons.Symbol.Image) }, onClick = { choose(host::chooseImage) })
+                ArrowPreference("手动输入", enabled = focus.visible,
+                    modifier = if (state.progress != null) Modifier.focusRequester(focus.last) else Modifier,
+                    startAction = { SheetIcon(MiuixIcons.Symbol.Edit) }, onClick = { choose { state.edit(null) } })
+                ArrowPreference("导入备份", enabled = focus.visible && state.progress == null,
+                    modifier = if (state.progress == null) Modifier.focusRequester(focus.last) else Modifier,
+                    startAction = { SheetIcon(MiuixIcons.Symbol.Import) }, onClick = { choose(host::openBackup) })
+            }
+        }
+    }
+}
+
+@Composable
+private fun SheetIcon(icon: VariableSymbol) {
+    Symbol(icon, null, Modifier.padding(end = 14.dp).size(24.dp), tint = MiuixTheme.colorScheme.primary)
+}
+
+@Composable
+private fun MigrationProgress(state: AuthixState, transfers: TransferHost) {
+    val batch = state.progress ?: return
+    Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
+        Text("Google Authenticator · ${batch.received}/${batch.total}", fontWeight = FontWeight.Medium)
+        Hint("继续添加同一批次的二维码。全部收齐后才可导入，锁定会清除本次进度。")
+        Row(Modifier.padding(top = 10.dp).overScrollHorizontal()
+            .horizontalScroll(rememberScrollState(), overscrollEffect = null), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton("扫码", transfers::requestCamera, colors = ButtonDefaults.textButtonColorsPrimary())
+            TextButton("选图片", transfers::chooseImage)
+            TextButton("取消迁移", state::cancelBatch)
+        }
+    }
+}
+
+@Composable
+private fun CodeList(
+    accounts: List<Account>,
+    state: AuthixState,
+    list: LazyListState,
+    padding: PaddingValues,
+    modifier: Modifier = Modifier,
+    active: Boolean,
+    onClear: (() -> Unit)? = null,
+    header: (@Composable () -> Unit)? = null,
+) {
+    val tick = produceState(Clock.System.now().toEpochMilliseconds(), active, accounts.isEmpty()) {
+        if (!active || accounts.isEmpty()) return@produceState
         while (true) {
             val now = Clock.System.now().toEpochMilliseconds()
             value = now
             delay(1000 - now.mod(1000L))
         }
     }
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(top = 4.dp, bottom = 108.dp)) {
+    LazyColumn(
+        modifier.widthIn(max = 660.dp).fillMaxSize().consumeWindowInsets(padding), state = list,
+        overscrollEffect = null,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(
+            start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 4.dp,
+            bottom = padding.calculateBottomPadding() + if (onClear == null) 108.dp else 16.dp,
+        ),
+    ) {
+        if (header != null && (state.fileWaiting || state.progress != null || state.error != null)) {
+            item { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { header() } }
+        }
+        if (accounts.isEmpty()) item {
+            Column(
+                Modifier.fillParentMaxSize(), horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
+            ) {
+                if (onClear == null) {
+                    Box(Modifier.size(84.dp).background(MiuixTheme.colorScheme.primary.copy(alpha = .1f), CircleShape), Alignment.Center) {
+                        Symbol(MiuixIcons.Symbol.Key, null, Modifier.size(42.dp), tint = MiuixTheme.colorScheme.primary)
+                    }
+                    Text("还没有账户", style = MiuixTheme.textStyles.subtitle, fontWeight = FontWeight.Medium)
+                    Hint("点右下角的加号，添加第一个验证码。")
+                } else {
+                    Hint("没有匹配的账户")
+                    TextButton("清除筛选", onClear)
+                }
+            }
+        }
         items(accounts, key = { it.id }) { account ->
             val otp = account.otp
             Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
-                onClick = { copy(account) }, onLongPress = { edit(account.id) }, showIndication = true) {
+                onClick = { if (active) state.copy(account) },
+                onLongPress = { if (active) state.edit(account.id) }, showIndication = true) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(otp.issuer.ifEmpty { otp.name }, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (otp.issuer.isNotEmpty()) Text(otp.name, style = MiuixTheme.textStyles.footnote1,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    Tool(MiuixIcons.Symbol.More, "管理账户") { edit(account.id) }
+                    IconButton({ if (active) state.edit(account.id) }, Modifier.size(48.dp)) {
+                        Symbol(MiuixIcons.Symbol.More, "管理账户", Modifier.size(24.dp), tint = MiuixTheme.colorScheme.onSurface)
+                    }
                 }
                 CodeLine(otp, tick.value)
             }

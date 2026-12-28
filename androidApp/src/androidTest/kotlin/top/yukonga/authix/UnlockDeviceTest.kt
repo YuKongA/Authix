@@ -16,7 +16,9 @@ class UnlockDeviceTest {
         repeat(2) { pass ->
             if (pass == 1) compose.activityRule.scenario.recreate()
             compose.waitUntil(10_000) {
-                listOf("解锁", "创建保险库").any { compose.onAllNodesWithText(it).fetchSemanticsNodes().isNotEmpty() }
+                listOf("解锁", "跳过应用锁", "使用指纹或锁屏密码").any {
+                    compose.onAllNodesWithText(it).fetchSemanticsNodes().isNotEmpty()
+                }
             }
             compose.onNodeWithText("Authix").assertIsDisplayed()
             compose.onNodeWithText("立即锁定").assertDoesNotExist()

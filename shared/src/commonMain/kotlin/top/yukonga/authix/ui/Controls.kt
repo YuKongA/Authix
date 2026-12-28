@@ -6,7 +6,6 @@ import androidx.compose.foundation.text.BasicSecureTextField
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -15,53 +14,58 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.basic.*
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Back
-import top.yukonga.miuix.kmp.symbol.Symbol
-import top.yukonga.miuix.kmp.symbol.VariableSymbol
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
-internal fun Tool(symbol: VariableSymbol, label: String, onClick: () -> Unit) {
-    IconButton(onClick, Modifier.size(48.dp)) {
-        Symbol(symbol, label, Modifier.size(24.dp), tint = MiuixTheme.colorScheme.onSurface)
+internal fun Form(
+    title: String,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(16.dp),
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val scroll = rememberScrollState()
+    val bar = MiuixScrollBehavior()
+    GlassPage(title, scroll.canScrollBackward, modifier, onBack, scroll = bar) { insets ->
+        Column(
+            Modifier.widthIn(max = 600.dp).fillMaxSize().consumeWindowInsets(insets)
+                .imePadding().pageScroll(bar).verticalScroll(scroll, overscrollEffect = null)
+                .padding(insets).padding(contentPadding),
+            verticalArrangement = Arrangement.spacedBy(12.dp), content = content,
+        )
     }
 }
 
 @Composable
-internal fun Form(title: String, onBack: (() -> Unit)?, content: @Composable ColumnScope.() -> Unit) {
-    Scaffold(topBar = {
-        TopAppBar(title, expandable = false, navigationIcon = {
-            if (onBack != null) Tool(MiuixIcons.Symbol.Back, "返回", onBack)
-        })
-    }) { insets ->
-        Box(Modifier.fillMaxSize().padding(insets).consumeWindowInsets(insets).imePadding(), Alignment.TopCenter) {
-            Column(
-                Modifier.widthIn(max = 600.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp), content = content,
-            )
-        }
+internal fun PreferenceGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
+    // The form supplies the outer 12 dp. Keep the title and its card in one spacing slot.
+    Column {
+        SmallTitle(title, insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp))
+        Card(content = content)
     }
 }
 
 @Composable
 internal fun SecretField(label: String, state: TextFieldState, enabled: Boolean = true) {
-    Card(Modifier.fillMaxWidth()) {
-        BasicSecureTextField(
-            state = state,
-            enabled = enabled,
-            modifier = Modifier.fillMaxWidth().semantics { contentDescription = label },
-            textStyle = MiuixTheme.textStyles.main.copy(color = MiuixTheme.colorScheme.onSurface),
-            cursorBrush = SolidColor(MiuixTheme.colorScheme.primary),
-            decorator = { field ->
-                Column(Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
-                    Hint(label)
-                    Spacer(Modifier.height(5.dp))
-                    field()
-                }
-            },
-        )
-    }
+    Card(Modifier.fillMaxWidth()) { SecretInput(label, state, enabled) }
+}
+
+@Composable
+internal fun SecretInput(label: String, state: TextFieldState, enabled: Boolean) {
+    BasicSecureTextField(
+        state = state,
+        enabled = enabled,
+        modifier = Modifier.fillMaxWidth().semantics { contentDescription = label },
+        textStyle = MiuixTheme.textStyles.main.copy(color = MiuixTheme.colorScheme.onSurface),
+        cursorBrush = SolidColor(MiuixTheme.colorScheme.primary),
+        decorator = { field ->
+            Column(Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
+                Hint(label)
+                Spacer(Modifier.height(5.dp))
+                field()
+            }
+        },
+    )
 }
 
 @Composable

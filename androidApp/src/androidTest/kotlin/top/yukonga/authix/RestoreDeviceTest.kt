@@ -3,7 +3,7 @@ package top.yukonga.authix
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import top.yukonga.authix.accounts.Account
@@ -18,6 +18,8 @@ import top.yukonga.authix.transfer.TransferFailure
 import top.yukonga.authix.transfer.backup.BackupV1
 import top.yukonga.authix.vault.VaultException
 import top.yukonga.authix.vault.VaultException.Reason
+import top.yukonga.authix.vault.VaultAccess
+import top.yukonga.authix.vault.Protection
 import top.yukonga.authix.vault.VaultStore
 import java.io.File
 import java.io.FileDescriptor
@@ -38,10 +40,10 @@ class RestoreDeviceTest {
         val sourceFile = AtomicVaultFile(File(root, "source").apply { check(mkdir()) })
         val destination = File(root, "destination").apply { check(mkdir()) }
         val source = VaultStore(sourceFile)
-        AccountRepository(source).save(portable, newPassword = original)
+        AccountRepository(source).save(portable, createWith = VaultAccess.Password(original))
         val initial = checkNotNull(sourceFile.read())
         source.lock()
-        val live = AccountRepository(source).read(source.unlock(original))
+        val live = AccountRepository(source).read(source.unlock(VaultAccess.Password(original)))
         val document = File(root, "transfer.authix")
         document.writeBytes(BackupV1.encode(live, backup))
         live.forEach(Account::clear)
@@ -49,15 +51,15 @@ class RestoreDeviceTest {
 
         val target = VaultStore(AtomicVaultFile(destination))
         val restored = BackupV1.decode(document.readBytes(), backup)
-        assertFalse(target.exists())
-        AccountRepository(target).save(restored, newPassword = replacement)
+        assertNull(target.protection())
+        AccountRepository(target).save(restored, createWith = VaultAccess.Password(replacement))
         restored.forEach(Account::clear)
         target.lock()
         val cold = VaultStore(AtomicVaultFile(destination))
-        assertFalse(cold.hasDevice())
-        refused(Reason.INVALID) { cold.unlock(original) }
-        refused(Reason.INVALID) { cold.unlock(backup) }
-        val reopened = AccountRepository(cold).read(cold.unlock(replacement))
+        assertEquals(Protection.PASSWORD, cold.protection())
+        refused(Reason.INVALID) { cold.unlock(VaultAccess.Password(original)) }
+        refused(Reason.INVALID) { cold.unlock(VaultAccess.Password(backup)) }
+        val reopened = AccountRepository(cold).read(cold.unlock(VaultAccess.Password(replacement)))
         assertTrue(AccountCodec.encode(portable).contentEquals(AccountCodec.encode(reopened)))
         portable.forEachIndexed { index, account ->
             val rollover = account.otp.period * 1000L
@@ -73,7 +75,7 @@ class RestoreDeviceTest {
         val store = VaultStore(storage)
         val repository = AccountRepository(store)
         val current = listOf(local)
-        repository.save(current, newPassword = original)
+        repository.save(current, createWith = VaultAccess.Password(original))
         val initial = checkNotNull(storage.read())
         val file = BackupV1.encode(portable, backup)
         suspend fun preview(bytes: ByteArray, password: String) =
@@ -99,7 +101,7 @@ class RestoreDeviceTest {
         refused(Reason.LOCKED) { repository.save(pending.merge(current, emptySet())) }
         pending.release()
         assertTrue(initial.contentEquals(storage.read()))
-        assertTrue(AccountCodec.encode(current).contentEquals(VaultStore(AtomicVaultFile(dir)).unlock(original)))
+        assertTrue(AccountCodec.encode(current).contentEquals(VaultStore(AtomicVaultFile(dir)).unlock(VaultAccess.Password(original))))
     }
 
     @Test fun partialWriteNeitherCreatesAnEmptyVaultNorDamagesAnExistingOne() = isolated { dir ->
@@ -110,17 +112,17 @@ class RestoreDeviceTest {
         val target = VaultStore(full)
         val repository = AccountRepository(target)
         val restored = BackupV1.decode(BackupV1.encode(portable, backup), backup)
-        refused(Reason.STORAGE) { repository.save(restored, newPassword = replacement) }
-        assertFalse(VaultStore(AtomicVaultFile(dir)).exists())
+        refused(Reason.STORAGE) { repository.save(restored, createWith = VaultAccess.Password(replacement)) }
+        assertNull(VaultStore(AtomicVaultFile(dir)).protection())
         assertTrue(checkNotNull(dir.listFiles()).isEmpty())
 
         val current = listOf(local)
-        AccountRepository(VaultStore(AtomicVaultFile(dir))).save(current, newPassword = original)
-        val live = repository.read(target.unlock(original))
+        AccountRepository(VaultStore(AtomicVaultFile(dir))).save(current, createWith = VaultAccess.Password(original))
+        val live = repository.read(target.unlock(VaultAccess.Password(original)))
         val preview = ImportPreview("Authix", live, restored)
         refused(Reason.STORAGE) { repository.save(preview.merge(live, emptySet())) }
         preview.release()
-        assertTrue(AccountCodec.encode(current).contentEquals(VaultStore(AtomicVaultFile(dir)).unlock(original)))
+        assertTrue(AccountCodec.encode(current).contentEquals(VaultStore(AtomicVaultFile(dir)).unlock(VaultAccess.Password(original))))
     }
 
     @Test fun interruptionBeforeRenamePreservesOriginalAndRetryAppendsOnlyNewRecordsInOrder() = isolated { dir ->
@@ -129,7 +131,7 @@ class RestoreDeviceTest {
         val originalRecords = listOf(local, duplicate)
         val incoming = listOf(portable.first(), conflict, duplicate, portable.last())
         val file = BackupV1.encode(incoming, backup)
-        AccountRepository(VaultStore(AtomicVaultFile(dir))).save(originalRecords, newPassword = original)
+        AccountRepository(VaultStore(AtomicVaultFile(dir))).save(originalRecords, createWith = VaultAccess.Password(original))
         val committed = checkNotNull(dir.listFiles()).single()
         lateinit var staged: File
         lateinit var candidate: ByteArray
@@ -141,7 +143,7 @@ class RestoreDeviceTest {
         })
         suspend fun restore(store: VaultStore) {
             val repository = AccountRepository(store)
-            val live = repository.read(store.unlock(original))
+            val live = repository.read(store.unlock(VaultAccess.Password(original)))
             assertTrue(AccountCodec.encode(originalRecords).contentEquals(AccountCodec.encode(live)))
             val preview = ImportPreview("Authix", live, BackupV1.decode(file, backup))
             try {
@@ -156,7 +158,7 @@ class RestoreDeviceTest {
         staged.writeBytes(candidate)
         restore(VaultStore(AtomicVaultFile(dir)))
         val cold = VaultStore(AtomicVaultFile(dir))
-        assertTrue(AccountCodec.encode(originalRecords + portable).contentEquals(cold.unlock(original)))
+        assertTrue(AccountCodec.encode(originalRecords + portable).contentEquals(cold.unlock(VaultAccess.Password(original))))
         assertEquals(committed, checkNotNull(dir.listFiles()).single())
     }
 

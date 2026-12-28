@@ -4,6 +4,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import top.yukonga.authix.crypto.Algorithm
 import top.yukonga.authix.otp.Otp
+import top.yukonga.authix.vault.VaultAccess
 import top.yukonga.authix.vault.VaultStore
 
 class InvalidAccounts(val reason: Reason = Reason.FORMAT) : Exception() {
@@ -116,10 +117,10 @@ object AccountCodec {
 }
 
 class AccountRepository(private val store: VaultStore) {
-    suspend fun save(accounts: List<Account>, newPassword: String? = null) = withContext(Dispatchers.Default) {
+    suspend fun save(accounts: List<Account>, createWith: VaultAccess? = null) = withContext(Dispatchers.Default) {
         val payload = AccountCodec.encode(accounts)
         try {
-            if (newPassword == null) store.save(payload) else store.create(newPassword, payload)
+            if (createWith == null) store.save(payload) else store.create(createWith, payload)
         } finally {
             payload.fill(0)
         }
