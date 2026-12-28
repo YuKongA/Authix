@@ -3,8 +3,13 @@ package top.yukonga.authix.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.MutableWindowInsets
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.onConsumedWindowInsetsChanged
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -14,6 +19,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -47,6 +53,7 @@ internal val LocalPageBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null
 internal fun usesScreenCorners(inMultiWindow: Boolean, window: IntSize, host: IntSize) =
     !inMultiWindow && host == window
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AuthixApp(state: AuthixState, device: DeviceUnlock, transfers: TransferHost, inMultiWindow: Boolean) {
     val controller = remember(state.appearance) {
@@ -79,27 +86,35 @@ fun AuthixApp(state: AuthixState, device: DeviceUnlock, transfers: TransferHost,
                 }
                 val scene = if (state.blur && isRuntimeShaderSupported()) rememberLayerBackdrop() else null
                 CompositionLocalProvider(LocalPageBackdrop provides scene) {
+                    val safe = safeInsets()
+                    val consumed = remember { MutableWindowInsets() }
+                    val direction = LocalLayoutDirection.current
                     Scaffold(containerColor = Color.Transparent, contentWindowInsets = WindowInsets(0)) { _ ->
-                        BoxWithConstraints(Modifier.fillMaxSize()) {
+                        BoxWithConstraints(Modifier.fillMaxSize().onConsumedWindowInsetsChanged { consumed.insets = it }) {
+                            val margins = remember(safe, consumed) { safe.exclude(consumed) }.asPaddingValues()
+                            val usable = maxWidth - margins.calculateLeftPadding(direction) - margins.calculateRightPadding(direction)
+                            val adaptive = adaptiveLayout(maxWidth, maxHeight, usable)
                             val window = LocalWindowInfo.current.containerSize
                             val host = IntSize(constraints.maxWidth, constraints.maxHeight)
                             val fullScreen = usesScreenCorners(inMultiWindow, window, host)
                             val radius = if (fullScreen) rememberNavSystemCornerRadius() else 0.dp
                             val bounds = if (host == window) Modifier else Modifier.clipToBounds()
                             val capture = if (scene == null) Modifier else Modifier.layerBackdrop(scene)
-                            NavDisplay(
-                                state.navigation,
-                                modifier = Modifier.fillMaxSize().then(bounds).then(capture),
-                                onBack = state::back,
-                                effects = remember(radius) { NavDisplayEffects(cornerClipRadius = radius) },
-                            ) {
-                                entry<Page> { route ->
-                                    // A transitioning entry can still contain the previous vault page.
-                                    val current = state.page == route
-                                    if (interactive || current) {
-                                        val interaction = if (interactive && current) Modifier else coveredPage
-                                        Box(Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface).then(interaction)) {
-                                            Destination(route, state, device, transfers)
+                            CompositionLocalProvider(LocalAdaptiveLayout provides adaptive) {
+                                NavDisplay(
+                                    state.navigation,
+                                    modifier = Modifier.fillMaxSize().then(bounds).then(capture),
+                                    onBack = state::back,
+                                    effects = remember(radius) { NavDisplayEffects(cornerClipRadius = radius) },
+                                ) {
+                                    entry<Page> { route ->
+                                        // A transitioning entry can still contain the previous vault page.
+                                        val current = state.page == route
+                                        if (interactive || current) {
+                                            val interaction = if (interactive && current) Modifier else coveredPage
+                                            Box(Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface).then(interaction)) {
+                                                Destination(route, state, device, transfers)
+                                            }
                                         }
                                     }
                                 }

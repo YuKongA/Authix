@@ -1,10 +1,17 @@
 package top.yukonga.authix.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
@@ -30,29 +37,51 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 internal fun ReorderScreen(state: AuthixState) {
-    val order = state.order
+    val active = state.page == Page.REORDER
+    // Keep the last visible list and button state stable while the page animates out on pop.
+    val snapshot = remember {
+        object {
+            var order = state.order
+            var canSave = false
+            var canEdit = true
+        }
+    }
+    val order = if (active) state.order.also { snapshot.order = it } else snapshot.order
     val list = rememberLazyListState()
-    val bar = MiuixScrollBehavior()
+    var isDragging by remember { mutableStateOf(false) }
+    val bar = MiuixScrollBehavior(canScroll = { !isDragging })
     val haptics = LocalHapticFeedback.current
+    val safeTop = safeInsets().asPaddingValues().calculateTopPadding()
+    val scrollThresholdPadding = remember(safeTop) { PaddingValues(top = safeTop + TopAppBarDefaults.CollapsedHeight) }
     GlassPage(stringResource(Res.string.account_reorder), list.canScrollBackward, onBack = state::back, scroll = bar) { padding ->
-        val reorder = rememberReorderableLazyListState(list) { from, to ->
+        val reorder = rememberReorderableLazyListState(list, scrollThresholdPadding = scrollThresholdPadding) { from, to ->
             // The first list item is the instruction, not an account.
             if (state.moveAccount(from.key as String, to.index - 1)) {
                 haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
             }
         }
-        val canEdit = !state.busy && !reorder.isAnyItemDragging
-        // Edge scrolling bypasses nested scroll. Keep its viewport below the visible title.
-        Column(Modifier.widthIn(max = 600.dp).fillMaxSize().padding(horizontal = 16.dp)
-            .padding(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            LazyColumn(Modifier.weight(1f).pageScroll(bar), list, overscrollEffect = null,
+        SideEffect { isDragging = reorder.isAnyItemDragging }
+        val canEdit = if (active) {
+            (!state.busy && !reorder.isAnyItemDragging).also { snapshot.canEdit = it }
+        } else snapshot.canEdit
+        val canSave = if (active) {
+            (canEdit && order.isNotEmpty() && order != state.accounts).also { snapshot.canSave = it }
+        } else snapshot.canSave
+        Column(
+            Modifier.widthIn(max = 640.dp).fillMaxSize()
+                .padding(bottom = padding.calculateBottomPadding()).consumeWindowInsets(padding)
+                .padding(horizontal = 12.dp).padding(bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            LazyColumn(
+                Modifier.weight(1f).pageScroll(bar),
+                list,
+                overscrollEffect = null,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(vertical = 8.dp)) {
+                contentPadding = PaddingValues(top = padding.calculateTopPadding() + 12.dp, bottom = 4.dp),
+            ) {
                 item {
-                    Box(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                        Hint(stringResource(Res.string.account_reorder_hint))
-                    }
+                    NoticeCard(NoticeTone.INFO, body = stringResource(Res.string.account_reorder_hint))
                 }
                 itemsIndexed(order, key = { _, account -> account.id }) { index, account ->
                     val id = account.id
@@ -64,9 +93,17 @@ internal fun ReorderScreen(state: AuthixState) {
                     val canMoveDown = canEdit && index < order.lastIndex
                     ReorderableItem(reorder, key = id, enabled = !state.busy) { dragging ->
                         val colors = MiuixTheme.colorScheme
-                        Card(Modifier.fillMaxWidth(), colors = CardDefaults.defaultColors(
-                            color = if (dragging) lerp(colors.surfaceContainer, colors.primary, .14f) else colors.surfaceContainer,
-                        )) {
+                        val cardColor by animateColorAsState(
+                            targetValue = if (dragging) lerp(colors.surfaceContainer, colors.primary, .14f) else colors.surfaceContainer,
+                            animationSpec = tween(durationMillis = 200),
+                            label = "reorderCardColor",
+                        )
+                        val handleTint by animateColorAsState(
+                            targetValue = if (dragging) colors.primary else colors.onSurfaceVariantSummary,
+                            animationSpec = tween(durationMillis = 200),
+                            label = "reorderHandleTint",
+                        )
+                        Card(Modifier.fillMaxWidth(), colors = CardDefaults.defaultColors(color = cardColor)) {
                             Row(Modifier.padding(start = 16.dp, end = 4.dp).heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f).padding(vertical = 10.dp).semantics(mergeDescendants = true) {
                                     customActions = buildList {
@@ -89,16 +126,16 @@ internal fun ReorderScreen(state: AuthixState) {
                                     onDragStopped = { haptics.performHapticFeedback(HapticFeedbackType.GestureEnd) },
                                 ), Alignment.Center) {
                                     Symbol(MiuixIcons.Symbol.Menu, stringResource(Res.string.account_drag, label), Modifier.size(22.dp),
-                                        tint = if (dragging) colors.primary else colors.onSurfaceVariantSummary)
+                                        tint = handleTint)
                                 }
                             }
                         }
                     }
                 }
             }
-            ErrorText(state.error)
+            ErrorBanner(state.error)
             TextButton(stringResource(if (state.busy) Res.string.working else Res.string.account_save_order),
-                { state.update(order) }, Modifier.fillMaxWidth(), enabled = canEdit && order != state.accounts,
+                { if (active && canSave) state.update(order) }, Modifier.fillMaxWidth(), enabled = canSave,
                 colors = ButtonDefaults.textButtonColorsPrimary())
         }
     }
@@ -108,7 +145,11 @@ internal fun ReorderScreen(state: AuthixState) {
 private fun MoveButton(label: String, enabled: Boolean, rotation: Float, onClick: () -> Unit) {
     IconButton(onClick, Modifier.size(48.dp), enabled = enabled) {
         val color = MiuixTheme.colorScheme.onSurface
-        Symbol(MiuixIcons.Symbol.ArrowDown, label, Modifier.size(20.dp).rotate(rotation),
-            tint = if (enabled) color else color.copy(alpha = .25f))
+        val tint by animateColorAsState(
+            targetValue = if (enabled) color else color.copy(alpha = .25f),
+            animationSpec = tween(durationMillis = 200),
+            label = "reorderMoveTint",
+        )
+        Symbol(MiuixIcons.Symbol.ArrowDown, label, Modifier.size(20.dp).rotate(rotation), tint = tint)
     }
 }

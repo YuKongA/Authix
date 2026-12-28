@@ -50,9 +50,10 @@ internal class ModalFocus {
 
     @Composable
     fun background(): Modifier {
-        // Restore only once the underlying page can accept focus again.
+        val mode = LocalInputModeManager.current.inputMode
+        // Restore only once the underlying page can accept focus again, and only in keyboard navigation.
         if (restoreTrigger) LaunchedEffect(Unit) {
-            trigger.requestFocus()
+            if (mode == InputMode.Keyboard) trigger.requestFocus()
             restoreTrigger = false
         }
         return if (active) coveredPage else Modifier

@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -34,7 +35,23 @@ import top.yukonga.miuix.kmp.utils.overScrollVertical
 @Composable
 internal fun BarAction(symbol: VariableSymbol, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     GlassIconButton(onClick, modifier) {
-        Symbol(symbol, label, Modifier.size(24.dp), tint = MiuixTheme.colorScheme.onSurface)
+        Symbol(symbol, label, Modifier.size(28.dp), tint = MiuixTheme.colorScheme.onSurface)
+    }
+}
+
+internal data class AdaptiveLayout(val wide: Boolean, val expandRail: Boolean)
+
+internal val LocalAdaptiveLayout = staticCompositionLocalOf<AdaptiveLayout?> { null }
+
+@Composable
+internal fun GlassBackButton(label: String, onBack: () -> Unit, modifier: Modifier = Modifier) {
+    val direction = LocalLayoutDirection.current
+    GlassIconButton(onClick = onBack, modifier = modifier) {
+        Symbol(
+            MiuixIcons.Symbol.ChevronBackward, label,
+            Modifier.size(28.dp).graphicsLayer { scaleX = if (direction == LayoutDirection.Rtl) -1f else 1f },
+            tint = MiuixTheme.colorScheme.onSurface,
+        )
     }
 }
 
@@ -44,8 +61,14 @@ internal fun safeInsets() = WindowInsets.systemBars.union(WindowInsets.displayCu
 internal fun useNavigationRail(width: Dp, height: Dp, usableWidth: Dp) =
     usableWidth >= 600.dp && (width >= 840.dp || height < width * 1.2f)
 
+internal fun adaptiveLayout(width: Dp, height: Dp, usableWidth: Dp) = AdaptiveLayout(
+    wide = useNavigationRail(width, height, usableWidth),
+    expandRail = width >= 1200.dp,
+)
+
 @Composable
 internal fun isWideLayout(): Boolean {
+    LocalAdaptiveLayout.current?.let { return it.wide }
     val direction = LocalLayoutDirection.current
     val window = LocalWindowInfo.current.containerDpSize
     val margins = safeInsets().asPaddingValues()
@@ -79,7 +102,6 @@ internal fun GlassPage(
     val home = LocalHomeInsets.current
     val rail = home?.rail
     val horizontal = (if (rail == null) safe else safe.add(home)).only(WindowInsetsSides.Horizontal)
-    val direction = LocalLayoutDirection.current
     val wide = if (home == null) isWideLayout() else rail != null
     val surface = MiuixTheme.colorScheme.surface
     // The bar and FAB sample just the body. The root scene separately includes these controls.
@@ -91,7 +113,6 @@ internal fun GlassPage(
         topBar = {
             GlassTopAppBar(
                 title = title,
-                modifier = barModifier,
                 expandable = !wide,
                 titleAlpha = { rail?.progress ?: 1f },
                 centerObstructionStart = if (rail != null && !rail.expanded && rail.collapsedWidth > 0.dp) rail.collapsedStart else Dp.Unspecified,
@@ -100,19 +121,11 @@ internal fun GlassPage(
                 backdrop = body,
                 progressiveBlur = body != null,
                 defaultWindowInsetsPadding = false,
-                contentModifier = Modifier.windowInsetsPadding(horizontal).windowInsetsPadding(safe.only(WindowInsetsSides.Top)),
+                contentModifier = barModifier.windowInsetsPadding(horizontal).windowInsetsPadding(safe.only(WindowInsetsSides.Top)),
                 navigationIcon = {
-                    if (onBack != null) {
-                        GlassIconButton(onClick = onBack) {
-                            Symbol(
-                                MiuixIcons.Symbol.ChevronBackward, backLabel,
-                                Modifier.size(28.dp).graphicsLayer { scaleX = if (direction == LayoutDirection.Rtl) -1f else 1f },
-                                tint = MiuixTheme.colorScheme.onSurface,
-                            )
-                        }
-                    }
+                    if (onBack != null) GlassBackButton(backLabel, onBack)
                 },
-                actions = actions,
+                actions = { Row(horizontalArrangement = Arrangement.spacedBy(8.dp), content = actions) },
                 bottomContent = { tabs(body) },
             )
         },

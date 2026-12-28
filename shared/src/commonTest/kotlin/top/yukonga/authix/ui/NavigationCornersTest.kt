@@ -13,6 +13,8 @@ class NavigationCornersTest {
         assertTrue(useNavigationRail(600.dp, 719.dp, 600.dp))
         assertFalse(useNavigationRail(640.dp, 360.dp, 599.dp))
         assertTrue(useNavigationRail(840.dp, 1200.dp, 840.dp))
+        assertFalse(adaptiveLayout(1199.dp, 800.dp, 1199.dp).expandRail)
+        assertTrue(adaptiveLayout(1200.dp, 800.dp, 1200.dp).expandRail)
     }
 
     @Test fun screenCornersFollowTheHostRatherThanTheWidthClass() {
