@@ -10,6 +10,7 @@ import androidx.lifecycle.Lifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import top.yukonga.authix.R
 import top.yukonga.authix.security.DeviceFailure.Problem
 import javax.crypto.Cipher
 import kotlin.coroutines.resume
@@ -18,7 +19,7 @@ import kotlin.coroutines.resumeWithException
 internal class AndroidDeviceUnlock(private val activity: FragmentActivity) : DeviceUnlock {
     private val authenticators = BIOMETRIC_STRONG or DEVICE_CREDENTIAL
     private val binding = AndroidVaultKey { cipher, creating ->
-        authenticate(cipher, if (creating) "使用设备锁屏保护账户" else "验证身份")
+        authenticate(cipher, activity.getString(if (creating) R.string.protect_accounts else R.string.verify_identity))
     }
     private var cancelPrompt: (() -> Unit)? = null
     val isPromptActive: Boolean get() = cancelPrompt != null

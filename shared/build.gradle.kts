@@ -37,4 +37,7 @@ kotlin {
     }
 }
 
-compose.resources { packageOfResClass = "top.yukonga.authix.resources" }
+compose.resources {
+    packageOfResClass = "top.yukonga.authix.resources"
+    publicResClass = true
+}

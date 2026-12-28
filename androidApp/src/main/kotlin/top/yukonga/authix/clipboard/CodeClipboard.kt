@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import top.yukonga.authix.R
 import top.yukonga.authix.ui.CodeClipboard
 import java.util.UUID
 
@@ -21,7 +22,7 @@ class AndroidClipboard(private val context: Context, private val scope: Coroutin
 
     override fun copy(code: String) {
         val id = UUID.randomUUID().toString()
-        val data = ClipData.newPlainText("Authix", code)
+        val data = ClipData.newPlainText(context.getString(R.string.app_name), code)
         data.description.extras = PersistableBundle().apply {
             putBoolean("android.content.extra.IS_SENSITIVE", true)
             putString(OWNER, id)
@@ -34,7 +35,7 @@ class AndroidClipboard(private val context: Context, private val scope: Coroutin
             delay(30_000)
             clearExpired()
         }
-        if (android.os.Build.VERSION.SDK_INT < 33) Toast.makeText(context, "验证码已复制", Toast.LENGTH_SHORT).show()
+        if (android.os.Build.VERSION.SDK_INT < 33) Toast.makeText(context, R.string.code_copied, Toast.LENGTH_SHORT).show()
     }
 
     // Android may deny clipboard reads in the background. Recheck when the window regains focus.

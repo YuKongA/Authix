@@ -1,0 +1,5 @@
+<resources>
+    <string name="code_copied">验证码已复制</string>
+    <string name="protect_accounts">使用系统锁屏保护账户</string>
+    <string name="verify_identity">验证身份</string>
+</resources>

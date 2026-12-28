@@ -1,3 +1,27 @@
 <resources>
     <string name="app_name">Authix</string>
+    <string name="back">Back</string>
+    <string name="cancel">Cancel</string>
+    <string name="save">Save</string>
+    <string name="retry">Try again</string>
+    <string name="working">Working…</string>
+    <string name="settings">Settings</string>
+    <string name="scan_qr">Scan QR code</string>
+    <string name="group_name">Group: %1$s</string>
+    <string name="import_backup">Import backup</string>
+    <string name="encrypted_backup">Encrypted backup</string>
+    <string name="restore_backup">Restore from backup</string>
+    <string name="auth_expired">Verification expired. Try again.</string>
+
+    <string name="camera_permission">Allow camera access, choose an image, or enter the key manually.</string>
+    <string name="camera_failed">Camera unavailable. Choose an image or enter the key manually.</string>
+    <string name="migration_in_progress">Scan the next QR code in this batch or cancel the transfer.</string>
+    <string name="vault_count_limit">The vault holds up to %1$d accounts. Import fewer accounts or remove some first.</string>
+    <string name="vault_size_limit">Vault full. Import fewer accounts or shorten account details.</string>
+    <string name="vault_invalid_records">Invalid account data. Check the source or restore a backup on another device.</string>
+    <string name="vault_password_invalid">Incorrect app password or damaged vault. Check your password and try again.</string>
+    <string name="vault_invalid">Could not verify the vault. Try again or restore a backup on another device.</string>
+    <string name="vault_storage">Could not access the vault. Check available storage and try again.</string>
+    <string name="vault_locked">Vault locked. Unlock it to continue.</string>
+    <string name="vault_changed">The vault has changed. Reopen Authix.</string>
 </resources>
