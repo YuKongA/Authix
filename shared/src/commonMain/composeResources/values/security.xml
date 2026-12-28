@@ -67,9 +67,9 @@
     <string name="add_password_hint">Add an independent password as a backup unlock method</string>
     <string name="change_password_hint">At least 8 characters. Existing backup passwords won’t change</string>
     <string name="add_password_details">Choose at least 8 characters, then verify with device unlock. Either method unlocks the vault</string>
-    <string name="auto_prompt">Automatic unlock prompt</string>
+    <string name="auto_prompt">Auto-prompt unlock</string>
     <string name="auto_prompt_hint">Prompt to unlock automatically when opening the locked app</string>
-    <string name="lock_delay">Lock after leaving</string>
+    <string name="lock_delay">Auto-lock</string>
     <string name="lock_delay_hint">Automatically lock after staying in the background</string>
     <string name="lock_immediately">Immediately</string>
     <string name="lock_5_seconds">5 seconds</string>
@@ -79,7 +79,7 @@
     <string name="disable_app_lock_hint">Open without verification; keys stay encrypted on device</string>
     <string name="allow_screenshots">Allow screenshots</string>
     <string name="allow_screenshots_hint">Allow screenshots and screen recording</string>
-    <string name="show_edit_secret">Show key when editing</string>
+    <string name="show_edit_secret">Show original key</string>
     <string name="show_edit_secret_hint">Reveal the current Base32 key in Manage account</string>
 
     <string name="data_management">Data</string>
@@ -94,7 +94,7 @@
     <string name="effect_unavailable">Not supported on this device</string>
     <string name="background_blur">Background blur</string>
     <string name="smooth_corners">Smooth corners</string>
-    <string name="show_next_code">Show next code</string>
+    <string name="show_next_code">Preview next code</string>
     <string name="show_next_code_hint">Preview the next code below during the last 10 seconds</string>
     <string name="next_code_description">Next code %1$s</string>
     <string name="cross_axis_interception">Cross-axis interception</string>

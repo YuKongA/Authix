@@ -67,9 +67,9 @@
     <string name="add_password_hint">添加独立密码作为设备解锁的备用方式</string>
     <string name="change_password_hint">新密码至少 8 个字符，不影响已有备份文件的密码</string>
     <string name="add_password_details">设置至少 8 个字符的应用密码并验证身份，之后两种方式均可解锁</string>
-    <string name="auto_prompt">自动提示解锁</string>
+    <string name="auto_prompt">自动弹出解锁</string>
     <string name="auto_prompt_hint">锁定时打开应用自动弹出解锁提示</string>
-    <string name="lock_delay">离开应用后锁定</string>
+    <string name="lock_delay">自动锁定</string>
     <string name="lock_delay_hint">切到后台超过设定时长后自动锁定</string>
     <string name="lock_immediately">立即</string>
     <string name="lock_5_seconds">5 秒</string>
@@ -79,7 +79,7 @@
     <string name="disable_app_lock_hint">打开应用无需验证，密钥仍在本机加密</string>
     <string name="allow_screenshots">允许截图</string>
     <string name="allow_screenshots_hint">允许对界面截屏或录屏</string>
-    <string name="show_edit_secret">编辑页显示原密钥</string>
+    <string name="show_edit_secret">显示原密钥</string>
     <string name="show_edit_secret_hint">管理账户时明文显示当前 Base32 密钥</string>
 
     <string name="data_management">数据</string>
@@ -94,7 +94,7 @@
     <string name="effect_unavailable">此设备不支持该效果</string>
     <string name="background_blur">背景模糊</string>
     <string name="smooth_corners">平滑圆角</string>
-    <string name="show_next_code">显示下一个验证码</string>
+    <string name="show_next_code">预览下组验证码</string>
     <string name="show_next_code_hint">剩余 10 秒时在下方预览下一组验证码</string>
     <string name="next_code_description">下一个验证码 %1$s</string>
     <string name="cross_axis_interception">跨轴拦截</string>
