@@ -5,13 +5,14 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
 import top.yukonga.authix.resources.*
 import top.yukonga.authix.security.DeviceUnlock
 import top.yukonga.authix.transfer.TransferHost
 import top.yukonga.authix.ui.*
 import top.yukonga.authix.ui.security.Authorization
-import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.TextButton
 
 @Composable
@@ -24,27 +25,40 @@ internal fun BackupScreen(page: Page, state: AuthixState, device: DeviceUnlock, 
     Form(stringResource(title), state::back) {
         when (page) {
             Page.BACKUP_START -> {
-                Text(stringResource(Res.string.transfer_backup_contents))
-                Hint(stringResource(Res.string.transfer_backup_safety))
-                ErrorText(state.error)
+                NoticeCard(
+                    tone = NoticeTone.INFO,
+                    title = stringResource(Res.string.transfer_backup_contents),
+                    body = stringResource(Res.string.transfer_backup_safety),
+                )
+                ErrorBanner(state.error)
                 Primary(stringResource(Res.string.transfer_choose_location), state.busy, host::createBackup)
             }
             Page.BACKUP_AUTH -> {
-                Text(stringResource(Res.string.transfer_backup_next))
-                Hint(stringResource(Res.string.transfer_backup_cancel_hint))
+                NoticeCard(
+                    tone = NoticeTone.INFO,
+                    title = stringResource(Res.string.transfer_backup_next),
+                    body = stringResource(Res.string.transfer_backup_cancel_hint),
+                )
                 Authorization(state, device, stringResource(Res.string.transfer_continue_backup), authorize = state::authorizeBackup)
             }
             Page.BACKUP_DONE -> {
-                Text(stringResource(Res.string.transfer_backup_verified_hint))
+                StatusCard(
+                    tone = NoticeTone.SUCCESS,
+                    title = stringResource(Res.string.transfer_backup_verified),
+                    body = stringResource(Res.string.transfer_backup_verified_hint),
+                )
                 Primary(stringResource(Res.string.transfer_done), false, state::back)
             }
             Page.RESTORE -> {
                 val password = remember { TextFieldState() }
                 val focus = LocalFocusManager.current
-                Text(stringResource(Res.string.transfer_restore_hint))
-                Hint(stringResource(Res.string.transfer_preview_hint))
+                NoticeCard(
+                    tone = NoticeTone.INFO,
+                    title = stringResource(Res.string.transfer_restore_hint),
+                    body = stringResource(Res.string.transfer_preview_hint),
+                )
                 SecretField(stringResource(Res.string.transfer_backup_password), password, !state.busy)
-                ErrorText(state.error)
+                ErrorBanner(state.error)
                 Primary(stringResource(Res.string.transfer_preview_backup), state.busy) {
                     if (password.text.isEmpty()) state.error = Res.string.transfer_enter_backup_password
                     else {
@@ -56,10 +70,13 @@ internal fun BackupScreen(page: Page, state: AuthixState, device: DeviceUnlock, 
             Page.BACKUP_PASSWORD -> {
                 val password = remember { TextFieldState() }
                 val confirm = remember { TextFieldState() }
-                Text(stringResource(Res.string.transfer_backup_password_hint))
-                SecretField(stringResource(Res.string.transfer_backup_password), password, !state.busy)
-                SecretField(stringResource(Res.string.transfer_confirm_backup_password), confirm, !state.busy)
-                ErrorText(state.error)
+                NoticeCard(NoticeTone.INFO, body = stringResource(Res.string.transfer_backup_password_hint))
+                SecretCardGroup {
+                    SecretInput(stringResource(Res.string.transfer_backup_password), password, !state.busy)
+                    SecretDivider()
+                    SecretInput(stringResource(Res.string.transfer_confirm_backup_password), confirm, !state.busy)
+                }
+                ErrorBanner(state.error)
                 Primary(stringResource(Res.string.transfer_save_backup), state.busy) {
                     val value = password.text.toString()
                     state.error = passwordError(value, confirm.text.toString())
@@ -83,7 +100,16 @@ internal fun ResumeFile(state: AuthixState) {
         else -> Res.string.transfer_resume_file_hint
     }
     val action = if (fresh && !state.waitingForAccounts) Res.string.transfer_resume_restore else Res.string.transfer_resume_file
-    Hint(stringResource(hint))
-    Primary(stringResource(action), state.busy, state::continueFile)
-    TextButton(stringResource(Res.string.cancel), state::cancelFile, Modifier.fillMaxWidth(), enabled = !state.busy)
+    NoticeCard(NoticeTone.INFO, body = stringResource(hint)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            TextButton(stringResource(Res.string.cancel), state::cancelFile, Modifier.weight(1f), enabled = !state.busy)
+            TextButton(
+                text = stringResource(if (state.busy) Res.string.working else action),
+                onClick = state::continueFile,
+                modifier = Modifier.weight(1f),
+                enabled = !state.busy,
+                colors = ButtonDefaults.textButtonColorsPrimary(),
+            )
+        }
+    }
 }

@@ -30,6 +30,7 @@ import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.glass.GlassDialogDefaults
 import top.yukonga.miuix.kmp.glass.glassPanel
 import top.yukonga.miuix.kmp.material.GlassShape
+import top.yukonga.miuix.kmp.squircle.isSquircleEnabled
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -45,7 +46,7 @@ internal fun ProtectionScreen(page: Page, state: AuthixState, device: DeviceUnlo
         if (preview != null) {
             val count = preview.rows.size
             val ready = if (preview.source == Source.BACKUP) Res.plurals.restore_ready else Res.plurals.import_ready
-            Text(pluralStringResource(ready, count, count), style = MiuixTheme.textStyles.title4)
+            NoticeCard(NoticeTone.SUCCESS, title = pluralStringResource(ready, count, count))
         }
         ProtectionOptions(page, state, device, skip)
     }
@@ -63,8 +64,8 @@ internal fun ProtectionOptions(
     val importing = page == Page.RESTORE_SETUP && state.preview?.source != Source.BACKUP
     var useDevice by remember(available) { mutableStateOf(available) }
     if (useDevice) {
-        Hint(stringResource(Res.string.device_setup_hint))
-        ErrorText(state.error)
+        NoticeCard(NoticeTone.INFO, body = stringResource(Res.string.device_setup_hint))
+        ErrorBanner(state.error)
         val action = when {
             importing -> Res.string.verify_import
             page == Page.RESTORE_SETUP -> Res.string.verify_restore
@@ -76,13 +77,16 @@ internal fun ProtectionOptions(
     } else {
         val password = remember { TextFieldState() }
         val confirm = remember { TextFieldState() }
-        Hint(stringResource(if (available) Res.string.password_setup_hint else Res.string.password_only_hint))
+        NoticeCard(
+            tone = if (available) NoticeTone.INFO else NoticeTone.WARNING,
+            body = stringResource(if (available) Res.string.password_setup_hint else Res.string.password_only_hint),
+        )
         SecureGroup(backdrop) {
             SecretInput(stringResource(Res.string.password_create), password, !state.busy)
-            Spacer(Modifier.fillMaxWidth().padding(horizontal = 18.dp).height(1.dp).background(MiuixTheme.colorScheme.dividerLine))
+            SecretDivider()
             SecretInput(stringResource(Res.string.password_confirm), confirm, !state.busy)
         }
-        ErrorText(state.error)
+        ErrorBanner(state.error)
         val action = when (page) {
             Page.RESTORE_SETUP -> stringResource(if (importing) Res.string.import_accounts else Res.string.restore_accounts)
             Page.LOCK_SETUP -> stringResource(Res.string.enable_app_lock)
@@ -149,7 +153,7 @@ internal fun Authorization(
     val binding = state.binding
     val unlocking = state.page == Page.LOCKED
     if (mode.hasDevice && binding == null && unlocking) {
-        Hint(stringResource(Res.string.device_check))
+        NoticeCard(NoticeTone.NEUTRAL, body = stringResource(Res.string.device_check))
         return
     }
     val available = remember(device, mode, binding, unlocking) {
@@ -161,23 +165,23 @@ internal fun Authorization(
     when {
         mode == Protection.AUTOMATIC -> {
             if (state.page == Page.LOCKED) {
-                ErrorText(state.error)
+                ErrorBanner(state.error)
                 if (state.error != null) Primary(stringResource(Res.string.retry), state.busy) { state.unlock(state.automatic) }
             } else {
-                Hint(stringResource(Res.string.verify_without_lock))
-                ErrorText(state.error)
+                NoticeCard(NoticeTone.WARNING, body = stringResource(Res.string.verify_without_lock))
+                ErrorBanner(state.error)
                 Primary(action, state.busy) { authorize(state.automatic) }
             }
         }
         useDevice -> {
             if (binding == DeviceBinding.INVALIDATED) {
-                ErrorText(Res.string.device_key_lost)
+                ErrorBanner(Res.string.device_key_lost)
             } else {
                 if (state.error == null) {
-                    if (!available) Hint(stringResource(Res.string.device_unavailable))
-                    else if (!unlocking) Hint(stringResource(Res.string.verify_device))
+                    if (!available) NoticeCard(NoticeTone.WARNING, body = stringResource(Res.string.device_unavailable))
+                    else if (!unlocking) NoticeCard(NoticeTone.INFO, body = stringResource(Res.string.verify_device))
                 }
-                ErrorText(state.error)
+                ErrorBanner(state.error)
                 Primary(if (unlocking) stringResource(Res.string.use_device) else action, state.busy) {
                     authorize(VaultAccess.Device(device))
                 }
@@ -186,13 +190,13 @@ internal fun Authorization(
         else -> {
             if (mode.hasDevice && !available && state.error == null) {
                 val hint = if (binding == DeviceBinding.INVALIDATED) Res.string.device_key_recoverable else Res.string.device_fallback
-                Hint(stringResource(hint))
+                NoticeCard(NoticeTone.WARNING, body = stringResource(hint))
             }
             val password = remember { TextFieldState() }
             SecureGroup(backdrop) {
                 SecretInput(stringResource(Res.string.password_label), password, !state.busy, Modifier.focusRequester(passwordFocus))
             }
-            ErrorText(state.error)
+            ErrorBanner(state.error)
             Primary(action, state.busy) {
                 if (password.text.isNotEmpty()) authorize(VaultAccess.Password(password.text.toString()))
                 else if (unlocking) {
@@ -225,7 +229,8 @@ private fun SecureGroup(backdrop: LayerBackdrop?, content: @Composable ColumnSco
         Card(Modifier.fillMaxWidth(), content = content)
         return
     }
-    val shape = remember { GlassShape(24.dp) }
+    val squircle = isSquircleEnabled()
+    val shape = remember(squircle) { GlassShape(24.dp, smoothing = if (squircle) 1f else 0f) }
     Column(Modifier.fillMaxWidth().glassPanel(
         backdrop = backdrop, shape = shape, material = GlassDialogDefaults.material(),
         stroke = GlassDialogDefaults.stroke(), shading = false,

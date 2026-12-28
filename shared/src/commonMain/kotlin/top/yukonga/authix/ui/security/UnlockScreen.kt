@@ -46,7 +46,7 @@ internal fun UnlockScreen(page: Page, state: AuthixState, device: DeviceUnlock, 
     GateFrame(skip.background()) { backdrop ->
         when (page) {
             Page.LOADING -> {
-                ErrorText(state.error)
+                ErrorBanner(state.error)
                 if (state.error != null) Primary(stringResource(Res.string.retry), state.busy, state::start)
             }
             Page.CREATE -> if (state.fileWaiting) ResumeFile(state) else {
@@ -143,7 +143,11 @@ internal fun SettingsScreen(state: AuthixState, device: DeviceUnlock, host: Tran
     val mode = state.protection ?: return
     val scene = LocalPageBackdrop.current
     val shaders = isRuntimeShaderSupported()
-    Form(stringResource(Res.string.settings), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 12.dp)) {
+    Form(
+        stringResource(Res.string.settings),
+        maxWidth = 840.dp,
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 12.dp),
+    ) {
         PreferenceGroup(stringResource(Res.string.security)) {
             if (mode == Protection.AUTOMATIC) {
                 ArrowPreference(stringResource(Res.string.enable_app_lock), summary = stringResource(Res.string.lock_off_hint), onClick = { state.go(Page.LOCK_SETUP) })
@@ -164,6 +168,10 @@ internal fun SettingsScreen(state: AuthixState, device: DeviceUnlock, host: Tran
                 ArrowPreference(stringResource(Res.string.lock_now), onClick = state::lock)
                 ArrowPreference(stringResource(Res.string.disable_app_lock), onClick = { state.go(Page.REMOVE_LOCK) }, enabled = !state.busy)
             }
+            SwitchPreference(state.allowScreenshots, state::changeAllowScreenshots, stringResource(Res.string.allow_screenshots),
+                summary = stringResource(Res.string.allow_screenshots_hint))
+            SwitchPreference(state.showEditSecret, state::changeShowEditSecret, stringResource(Res.string.show_edit_secret),
+                summary = stringResource(Res.string.show_edit_secret_hint))
         }
         PreferenceGroup(stringResource(Res.string.data_management)) {
             ArrowPreference(stringResource(Res.string.import_backup), summary = stringResource(Res.string.import_backup_hint), onClick = host::openBackup,
@@ -177,10 +185,14 @@ internal fun SettingsScreen(state: AuthixState, device: DeviceUnlock, host: Tran
         val error = state.error
         if (state.onSettings && error != null) {
             val notice = remember { BringIntoViewRequester() }
-            Box(Modifier.bringIntoViewRequester(notice).padding(horizontal = 16.dp, vertical = 8.dp)) {
-                ErrorText(error)
-            }
+            ErrorBanner(error, Modifier.bringIntoViewRequester(notice)) { state.error = null }
             LaunchedEffect(error) { notice.bringIntoView() }
+        }
+        PreferenceGroup(stringResource(Res.string.general)) {
+            SwitchPreference(state.showNextCode, state::changeShowNextCode, stringResource(Res.string.show_next_code),
+                summary = stringResource(Res.string.show_next_code_hint))
+            SwitchPreference(state.crossAxisInterception, state::changeCrossAxisInterception, stringResource(Res.string.cross_axis_interception),
+                summary = stringResource(Res.string.cross_axis_interception_hint))
         }
         PreferenceGroup(stringResource(Res.string.appearance)) {
             GlassDropdownPreference(
@@ -190,8 +202,6 @@ internal fun SettingsScreen(state: AuthixState, device: DeviceUnlock, host: Tran
             val unavailable = if (shaders) null else stringResource(Res.string.effect_unavailable)
             SwitchPreference(scene != null, state::changeBlur, stringResource(Res.string.background_blur), summary = unavailable, enabled = shaders)
             SwitchPreference(isSquircleEnabled(), state::changeCorners, stringResource(Res.string.smooth_corners), summary = unavailable, enabled = shaders)
-            SwitchPreference(state.crossAxisInterception, state::changeCrossAxisInterception, stringResource(Res.string.cross_axis_interception),
-                summary = stringResource(Res.string.cross_axis_interception_hint))
         }
     }
 }
@@ -201,7 +211,7 @@ internal fun SecurityScreen(page: Page, state: AuthixState, device: DeviceUnlock
     val mode = state.protection ?: return
     if (page == Page.REMOVE_LOCK) {
         Form(stringResource(Res.string.disable_app_lock), state::back) {
-            Hint(stringResource(Res.string.lock_off_warning))
+            NoticeCard(NoticeTone.WARNING, body = stringResource(Res.string.lock_off_warning))
             if (mode != Protection.AUTOMATIC) {
                 Authorization(state, device, stringResource(Res.string.verify_disable)) { state.removeLock(it, device) }
             }
@@ -218,18 +228,25 @@ internal fun SecurityScreen(page: Page, state: AuthixState, device: DeviceUnlock
         else -> stringResource(Res.string.add_password)
     }
     Form(title, state::back) {
-        Hint(when {
-            enable && mode.hasDevice -> stringResource(Res.string.device_replace_hint)
-            enable -> stringResource(Res.string.device_enable_hint)
-            mode.hasPassword -> stringResource(Res.string.change_password_hint)
-            else -> stringResource(Res.string.add_password_details)
-        })
-        if (mode.hasPassword) SecretField(stringResource(Res.string.password_current), current, !state.busy)
-        if (!enable) {
-            SecretField(stringResource(Res.string.password_new), new, !state.busy)
-            SecretField(stringResource(Res.string.password_confirm), confirm, !state.busy)
+        NoticeCard(
+            tone = if (enable && !mode.hasDevice) NoticeTone.WARNING else NoticeTone.INFO,
+            body = when {
+                enable && mode.hasDevice -> stringResource(Res.string.device_replace_hint)
+                enable -> stringResource(Res.string.device_enable_hint)
+                mode.hasPassword -> stringResource(Res.string.change_password_hint)
+                else -> stringResource(Res.string.add_password_details)
+            },
+        )
+        SecretCardGroup {
+            if (mode.hasPassword) SecretInput(stringResource(Res.string.password_current), current, !state.busy)
+            if (!enable) {
+                if (mode.hasPassword) SecretDivider()
+                SecretInput(stringResource(Res.string.password_new), new, !state.busy)
+                SecretDivider()
+                SecretInput(stringResource(Res.string.password_confirm), confirm, !state.busy)
+            }
         }
-        ErrorText(state.error)
+        ErrorBanner(state.error)
         Primary(stringResource(if (enable || !mode.hasPassword) Res.string.verify_continue else Res.string.password_save), state.busy) {
             val old = current.text.toString()
             if (mode.hasPassword && old.isEmpty()) state.error = Res.string.password_current_required
