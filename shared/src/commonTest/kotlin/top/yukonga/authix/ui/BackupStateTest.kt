@@ -11,7 +11,6 @@ import top.yukonga.authix.accounts.Account
 import top.yukonga.authix.accounts.AccountCodec
 import top.yukonga.authix.otp.Otp
 import top.yukonga.authix.resources.Res
-import top.yukonga.authix.resources.account_file_invalid
 import top.yukonga.authix.resources.account_file_write
 import top.yukonga.authix.resources.transfer_backup_write
 import top.yukonga.authix.transfer.AccountInput
@@ -22,6 +21,7 @@ import top.yukonga.authix.transfer.TransferFailure
 import top.yukonga.authix.transfer.backup.BackupV1
 import top.yukonga.authix.transfer.plain.AccountFiles
 import top.yukonga.authix.transfer.plain.AccountFormat
+import top.yukonga.authix.transfer.plain.FileIssue
 import top.yukonga.authix.vault.VaultFile
 import top.yukonga.authix.crypto.Crypto
 import top.yukonga.authix.vault.DeviceKey
@@ -330,6 +330,13 @@ class BackupStateTest {
         state.resume()
         state.start()
         settle()
+        state.selectedFile(state.epoch, AccountInput { "name,secret\nbad,NOT!".encodeToByteArray() })
+        settle()
+        assertEquals(listOf(FileIssue(2, FileIssue.Reason.KEY)), state.preview!!.fileIssues)
+        state.confirmImport()
+        assertEquals(Page.IMPORT, state.page)
+        assertNull(file.contents)
+        state.back()
         val csv = "name,secret,group\nfirst,MY,work".encodeToByteArray()
         state.selectedFile(state.epoch, AccountInput { csv })
         settle()
@@ -342,8 +349,9 @@ class BackupStateTest {
         assertContentEquals(byteArrayOf(0), abandoned.otp.secret)
         assertNull(file.contents)
 
-        state.selectedFile(state.epoch, AccountInput { """[{"name":"first","secret":"MY","group":"work"}]""".encodeToByteArray() })
+        state.selectedFile(state.epoch, AccountInput { """[{"name":"first","secret":"MY","group":"work"},{"name":"bad","secret":"!"}]""".encodeToByteArray() })
         settle()
+        assertEquals(listOf(FileIssue(2, FileIssue.Reason.KEY)), state.preview!!.fileIssues)
         state.confirmImport()
         assertEquals(Page.RESTORE_SETUP, state.page)
         assertNull(file.contents)
@@ -353,8 +361,11 @@ class BackupStateTest {
         val original = file.contents
         state.selectedFile(state.epoch, AccountInput { "name,secret\na,MY\nb,NOT!".encodeToByteArray() })
         settle()
-        assertEquals(Res.string.account_file_invalid, state.error)
+        assertNull(state.error)
+        assertEquals(listOf(FileIssue(3, FileIssue.Reason.KEY)), state.preview!!.fileIssues)
+        assertEquals("a", state.preview!!.rows.single().account.otp.name)
         assertSame(original, file.contents)
+        state.back()
         state.selectedFile(state.epoch, AccountInput { "name,secret\nfirst,MY\nfirst,MZXW6\nsecond,MY".encodeToByteArray() })
         settle()
         assertSame(original, file.contents)
@@ -400,7 +411,7 @@ class BackupStateTest {
         settle()
         assertEquals(Page.EXPORT_DONE, state.page)
         assertTrue(assertNotNull(borrowed).all { it == 0.toByte() })
-        val restored = AccountFiles.decode(AccountFormat.JSON, assertNotNull(saved)).single()
+        val restored = AccountFiles.decode(assertNotNull(saved)).accounts.single()
         assertContentEquals(byteArrayOf(102), restored.otp.secret)
         state.back()
         assertEquals(Page.HOME, state.page)

@@ -16,6 +16,8 @@ kotlin {
     }
     jvm()
     sourceSets {
+        getByName("androidMain").kotlin.srcDir("src/jvmAndAndroidMain/kotlin")
+        getByName("jvmMain").kotlin.srcDir("src/jvmAndAndroidMain/kotlin")
         commonMain.dependencies {
             implementation(libs.foundation)
             implementation(libs.resources)

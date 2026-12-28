@@ -56,9 +56,14 @@ internal fun ImportScreen(state: AuthixState) {
                         Text(stringResource(preview.source.labelResource))
                         Hint(stringResource(Res.string.transfer_import_summary, added, skipped, rejected))
                     }
-                    if (preview.source == Source.JSON || preview.source == Source.CSV) {
+                    if (preview.source == Source.JSON || preview.source == Source.CSV || preview.source == Source.TXT) {
+                        if (preview.skippedWithoutOtp > 0) Hint(stringResource(Res.string.account_file_skip_logins))
                         Hint(stringResource(Res.string.account_file_preview_warning))
                     }
+                }
+                items(preview.fileIssues) { issue ->
+                    val position = if (preview.source == Source.JSON) Res.string.account_file_item else Res.string.account_file_line
+                    Hint(stringResource(position, issue.index, stringResource(issue.reason.messageResource)))
                 }
                 items(preview.rows, key = { it.account.id }) { row ->
                     val otp = row.account.otp

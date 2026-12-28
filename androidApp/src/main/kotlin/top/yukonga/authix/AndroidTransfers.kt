@@ -63,6 +63,7 @@ internal class AndroidTransfers(private val activity: FragmentActivity, private 
     // A launcher per MIME type also survives rotation without storing the requested format or a URI.
     private val createJson = accountWriter(AccountFormat.JSON, "application/json")
     private val createCsv = accountWriter(AccountFormat.CSV, "text/csv")
+    private val createText = accountWriter(AccountFormat.TXT, "text/plain")
 
     private fun accountWriter(format: AccountFormat, mime: String) =
         activity.registerForActivityResult(ActivityResultContracts.CreateDocument(mime)) { result ->
@@ -82,6 +83,7 @@ internal class AndroidTransfers(private val activity: FragmentActivity, private 
         val launcher = when (format) {
             AccountFormat.JSON -> createJson
             AccountFormat.CSV -> createCsv
+            AccountFormat.TXT -> createText
         }
         launcher.launch("Authix-${java.time.LocalDate.now()}.${format.name.lowercase()}")
     }

@@ -6,6 +6,7 @@ import top.yukonga.authix.transfer.ImportPreview
 import top.yukonga.authix.transfer.TransferFailure
 import top.yukonga.authix.transfer.TransferFailure.Reason
 import top.yukonga.authix.transfer.google.MigrationRejection
+import top.yukonga.authix.transfer.plain.FileIssue
 
 internal val TransferFailure.Reason.messageResource: StringResource
     get() = when (this) {
@@ -34,7 +35,8 @@ internal val TransferFailure.Reason.messageResource: StringResource
         Reason.ACCOUNT_FILE_INVALID -> Res.string.account_file_invalid
         Reason.ACCOUNT_FILE_EMPTY -> Res.string.account_file_empty
         Reason.ACCOUNT_FILE_COUNT -> Res.string.account_file_count
-        Reason.ACCOUNT_FILE_TYPE -> Res.string.account_file_type
+        Reason.ACCOUNT_FILE_ENCRYPTED -> Res.string.account_file_encrypted
+        Reason.ACCOUNT_FILE_LABEL -> Res.string.account_file_label
         Reason.ACCOUNT_FILE_WRITE -> Res.string.account_file_write
         Reason.ACCOUNT_FILE_VERIFY -> Res.string.account_file_verify
         Reason.QR_EXPORT -> Res.string.transfer_qr_export
@@ -60,6 +62,21 @@ internal val MigrationRejection.Reason.messageResource: StringResource
         MigrationRejection.Reason.INVALID_ACCOUNT -> Res.string.transfer_rejected_invalid_account
     }
 
+internal val FileIssue.Reason.messageResource: StringResource
+    get() = when (this) {
+        FileIssue.Reason.INVALID -> Res.string.transfer_rejected_invalid_account
+        FileIssue.Reason.MISSING_NAME -> Res.string.account_file_missing_name
+        FileIssue.Reason.MISSING_KEY -> Res.string.account_file_missing_key
+        FileIssue.Reason.KEY -> Res.string.account_file_bad_key
+        FileIssue.Reason.TYPE -> Res.string.transfer_rejected_not_totp
+        FileIssue.Reason.ALGORITHM -> Res.string.transfer_rejected_algorithm
+        FileIssue.Reason.DIGITS -> Res.string.transfer_rejected_digits
+        FileIssue.Reason.PERIOD -> Res.string.account_file_bad_period
+        FileIssue.Reason.CONFLICT -> Res.string.account_file_conflict
+        FileIssue.Reason.URI -> Res.string.account_file_bad_link
+        FileIssue.Reason.COLUMNS -> Res.string.account_file_bad_columns
+    }
+
 internal val ImportPreview.Source.labelResource: StringResource
     get() = when (this) {
         ImportPreview.Source.BACKUP -> Res.string.transfer_source_backup
@@ -67,4 +84,5 @@ internal val ImportPreview.Source.labelResource: StringResource
         ImportPreview.Source.QR -> Res.string.transfer_source_qr
         ImportPreview.Source.JSON -> Res.string.account_file_json
         ImportPreview.Source.CSV -> Res.string.account_file_csv
+        ImportPreview.Source.TXT -> Res.string.account_file_txt
     }

@@ -493,13 +493,14 @@ class AuthixState(
         val fresh = page == Page.CREATE
         val data = file.read()
         try {
-            val format = withContext(Dispatchers.Default) { AccountFiles.detect(data) }
-            val source = when (format) {
+            val decoded = AccountFiles.decode(data)
+            val source = when (decoded.format) {
                 AccountFormat.JSON -> ImportPreview.Source.JSON
                 AccountFormat.CSV -> ImportPreview.Source.CSV
+                AccountFormat.TXT -> ImportPreview.Source.TXT
             }
-            val items = AccountFiles.decode(format, data)
-            preview = ImportPreview(source, accounts, items, freshRestore = fresh)
+            preview = ImportPreview(source, accounts, decoded.accounts, freshRestore = fresh,
+                fileIssues = decoded.issues, skippedWithoutOtp = decoded.skipped)
             go(Page.IMPORT)
         } finally {
             data.fill(0)

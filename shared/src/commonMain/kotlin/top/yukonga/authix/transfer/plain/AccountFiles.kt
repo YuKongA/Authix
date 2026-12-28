@@ -5,14 +5,12 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import top.yukonga.authix.accounts.Account
 import top.yukonga.authix.accounts.AccountCodec
-import top.yukonga.authix.crypto.Algorithm
-import top.yukonga.authix.otp.Base32
 import top.yukonga.authix.otp.InputFailure
-import top.yukonga.authix.otp.Otp
+import top.yukonga.authix.otp.OtpAuthUri
 import top.yukonga.authix.transfer.TransferFailure
 import top.yukonga.authix.transfer.TransferFailure.Reason
 
-enum class AccountFormat { JSON, CSV }
+enum class AccountFormat { JSON, CSV, TXT }
 
 /** Only positions and categories may leave the reader, never rejected values or password fields. */
 data class FileIssue(val index: Int, val reason: Reason) {
@@ -28,84 +26,64 @@ internal class DecodedAccounts(
 
 internal fun invalidFile(): Nothing = throw TransferFailure(Reason.ACCOUNT_FILE_INVALID)
 
-internal fun fieldKey(raw: String): String = when (val key = raw.trim().lowercase()) {
-    "issuer", "name", "secret", "algorithm", "digits", "period", "group", "type", "counter" -> key
-    "account", "username", "label" -> "name"
-    "service" -> "issuer"
-    "key" -> "secret"
-    "algo" -> "algorithm"
-    "interval" -> "period"
-    else -> ""
+internal fun exportTitle(account: Account): String = account.otp.issuer.ifBlank { account.otp.name }
+
+internal fun portableUri(account: Account): String = try {
+    OtpAuthUri.encode(account.otp)
+} catch (_: InputFailure) {
+    throw TransferFailure(Reason.ACCOUNT_FILE_LABEL)
 }
 
-/** Portable TOTP records. Never export local vault IDs, unlock settings or device keys. */
 object AccountFiles {
-    // Allow room for Base32 expansion, escaping and field names over the 8 MiB vault payload.
     const val MAX_BYTES = 16 * 1024 * 1024
 
-    internal fun detect(data: ByteArray): AccountFormat {
-        val bom = data.size >= 3 && data[0] == 0xef.toByte() && data[1] == 0xbb.toByte() && data[2] == 0xbf.toByte()
-        var i = if (bom) 3 else 0
-        while (i < data.size && data[i].toInt().toChar().isWhitespace()) i++
-        return when (data.getOrNull(i)?.toInt()?.toChar()) {
-            '[', '{' -> AccountFormat.JSON
-            else -> AccountFormat.CSV
-        }
-    }
-
-    /** The caller owns the input buffer. Only a completely validated list changes hands. */
-    internal suspend fun decode(format: AccountFormat, data: ByteArray): List<Account> {
+    /** A malformed container fails as a whole. Invalid tokens are isolated in the preview. */
+    internal suspend fun decode(data: ByteArray): DecodedAccounts {
         if (data.size > MAX_BYTES) throw TransferFailure(Reason.FILE_SIZE_LIMIT)
+        if (data.size >= 16 && data.decodeToString(0, 16).equals("AuthenticatorPro", ignoreCase = true)) {
+            throw TransferFailure(Reason.ACCOUNT_FILE_ENCRYPTED)
+        }
         val accounts = mutableListOf<Account>()
         var delivered = false
         try {
-            withContext(Dispatchers.Default) {
-                val text = data.decodeToString(throwOnInvalidSequence = true).removePrefix("\uFEFF")
-                fun append(fields: Map<String, String>) {
-                    ensureActive()
-                    if (accounts.size == AccountCodec.MAX_COUNT) throw TransferFailure(Reason.ACCOUNT_FILE_COUNT)
-                    accounts.add(parse(fields))
-                }
+            val result = withContext(Dispatchers.Default) {
+                val text = decodeAccountText(data)
+                val rows = FileRows(accounts, coroutineContext)
+                val format = detect(text)
                 when (format) {
-                    AccountFormat.JSON -> JsonAccounts.read(text, ::append)
-                    AccountFormat.CSV -> CsvAccounts.read(text, ::append)
+                    AccountFormat.JSON -> JsonAccounts.read(text, rows)
+                    AccountFormat.CSV -> CsvAccounts.read(text, rows)
+                    AccountFormat.TXT -> text.lineSequence().forEachIndexed { i, line ->
+                        val value = line.trim()
+                        if (value.isNotEmpty() && !value.startsWith('#')) rows.add(i + 1, mapOf("uri" to value))
+                    }
                 }
-                if (accounts.isEmpty()) throw TransferFailure(Reason.ACCOUNT_FILE_EMPTY)
+                if (accounts.isEmpty() && rows.issues.isEmpty()) throw TransferFailure(Reason.ACCOUNT_FILE_EMPTY)
+                DecodedAccounts(format, accounts, rows.issues, rows.skipped)
             }
             delivered = true
-            return accounts
+            return result
         } catch (_: CharacterCodingException) {
-            invalidFile()
-        } catch (_: InputFailure) {
             invalidFile()
         } finally {
             if (!delivered) accounts.forEach(Account::clear)
         }
     }
 
-    private fun parse(fields: Map<String, String>): Account {
-        fun value(key: String, default: String) = fields[key]?.trim()?.ifEmpty { default } ?: default
-        if (!value("type", "totp").equals("totp", ignoreCase = true) || !fields["counter"].isNullOrBlank()) {
-            throw TransferFailure(Reason.ACCOUNT_FILE_TYPE)
+    private fun detect(text: String): AccountFormat {
+        val first = text.indexOfFirst { !it.isWhitespace() }
+        if (first == -1) throw TransferFailure(Reason.ACCOUNT_FILE_EMPTY)
+        if (text[first] == '[' || text[first] == '{') return AccountFormat.JSON
+        if (text[first] == '"' && text.indexOf('"', first + 1) == text.indexOfLast { !it.isWhitespace() }) {
+            return AccountFormat.JSON
         }
-        val algorithm = when (value("algorithm", "SHA1").uppercase()) {
-            "SHA1", "SHA-1" -> Algorithm.SHA1
-            "SHA256", "SHA-256" -> Algorithm.SHA256
-            "SHA512", "SHA-512" -> Algorithm.SHA512
-            else -> invalidFile()
+        // A bad first link must not make the remaining links look like a CSV file.
+        for (line in text.lineSequence()) {
+            val value = line.trimStart()
+            if (value.startsWith("otpauth://", true) || value.startsWith("steam://", true)) return AccountFormat.TXT
+            if (value.isNotEmpty() && !value.startsWith('#') && value.any { it == ',' || it == ';' || it == '\t' }) break
         }
-        val digits = value("digits", "6").toIntOrNull() ?: invalidFile()
-        val period = value("period", "30").toIntOrNull() ?: invalidFile()
-        val name = fields["name"] ?: invalidFile()
-        val key = fields["secret"] ?: invalidFile()
-        val secret = Base32.decode(key.trim().replace(" ", ""))
-        try {
-            val otp = Otp(fields["issuer"].orEmpty(), name, secret, algorithm, digits, period)
-            return Account(otp, fields["group"].orEmpty())
-        } catch (failure: InputFailure) {
-            secret.fill(0)
-            throw failure
-        }
+        return AccountFormat.CSV
     }
 
     /** The recipient must wipe the returned plaintext after writing it. */
@@ -118,8 +96,10 @@ object AccountFiles {
                 val text = when (format) {
                     AccountFormat.JSON -> JsonAccounts.write(accounts)
                     AccountFormat.CSV -> CsvAccounts.write(accounts)
+                    AccountFormat.TXT -> accounts.joinToString("\n", transform = ::portableUri)
                 }
                 ensureActive()
+                if (text.length > MAX_BYTES) throw TransferFailure(Reason.FILE_SIZE_LIMIT)
                 val bytes = text.encodeToByteArray(throwOnInvalidSequence = true)
                 pending = bytes
                 if (bytes.size > MAX_BYTES) throw TransferFailure(Reason.FILE_SIZE_LIMIT)

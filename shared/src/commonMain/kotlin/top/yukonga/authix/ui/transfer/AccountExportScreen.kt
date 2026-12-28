@@ -31,6 +31,9 @@ internal fun AccountExportScreen(page: Page, state: AuthixState, device: DeviceU
                     ArrowPreference(stringResource(Res.string.account_file_csv),
                         summary = stringResource(Res.string.account_file_csv_hint),
                         enabled = !state.busy, onClick = { host.createAccounts(AccountFormat.CSV) })
+                    ArrowPreference(stringResource(Res.string.account_file_txt),
+                        summary = stringResource(Res.string.account_file_txt_hint),
+                        enabled = !state.busy, onClick = { host.createAccounts(AccountFormat.TXT) })
                 }
                 ErrorText(state.error)
             }

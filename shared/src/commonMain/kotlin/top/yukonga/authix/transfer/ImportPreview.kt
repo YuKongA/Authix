@@ -16,7 +16,7 @@ class ImportPreview(
     val fileIssues: List<FileIssue> = emptyList(),
     val skippedWithoutOtp: Int = 0,
 ) {
-    enum class Source { BACKUP, GOOGLE, QR, JSON, CSV }
+    enum class Source { BACKUP, GOOGLE, QR, JSON, CSV, TXT }
     enum class Match { NEW, SAME, CONFLICT }
     class Row(val account: Account, val match: Match)
 
