@@ -22,8 +22,10 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
@@ -150,13 +152,14 @@ internal fun AccountsScreen(state: AuthixState, transfers: TransferHost) {
         GlassSearchOverlay(
             expanded = searching,
             onDismissRequest = search::dismiss,
-            label = stringResource(Res.string.account_search_hint), topInsets = top, horizontalInsetsModifier = Modifier.windowInsetsPadding(horizontal),
+            label = stringResource(if (group == null) Res.string.account_search_hint else Res.string.account_search_group_hint),
+            topInsets = top, horizontalInsetsModifier = Modifier.windowInsetsPadding(horizontal),
             blurEnabled = blur,
             scrollOffset = {
                 when {
                     results.layoutInfo.totalItemsCount == 0 -> 0f
                     results.firstVisibleItemIndex > 0 -> Float.MAX_VALUE
-                    else -> results.firstVisibleItemScrollOffset - resultBounce.floatValue
+                    else -> (results.firstVisibleItemScrollOffset - resultBounce.floatValue).coerceAtLeast(0f)
                 }
             },
         ) { query ->
@@ -164,11 +167,11 @@ internal fun AccountsScreen(state: AuthixState, transfers: TransferHost) {
             DisposableEffect(search) {
                 onDispose { search.finishExit(returnFocus = !search.visible && state.page == Page.HOME) }
             }
-            val matches = remember(filtered, query) {
-                val term = query.trim()
-                if (term.isEmpty()) filtered else filtered.filter { it.matches(term, null) }
+            val term = query.trim()
+            val matches = remember(filtered, term) {
+                if (term.isEmpty()) emptyList() else filtered.filter { it.matches(term, null) }
             }
-            LaunchedEffect(query) { results.scrollToItem(0) }
+            LaunchedEffect(term) { results.scrollToItem(0) }
             val padding = PaddingValues(
                 top = top.asPaddingValues().calculateTopPadding() + GlassSearchOverlayDefaults.BarHeight +
                     GlassSearchOverlayDefaults.VerticalPadding * 2,
@@ -178,11 +181,18 @@ internal fun AccountsScreen(state: AuthixState, transfers: TransferHost) {
                 CodeList(matches, state, results, padding,
                     modifier = Modifier.overScrollVertical(onOffsetChanged = { resultBounce.floatValue = it }),
                     active = searching && state.page == Page.HOME,
-                    onClear = {
-                        state.selectGroup(null)
-                        list.requestScrollToItem(0)
-                        search.dismiss()
-                    })
+                ) {
+                    if (term.isNotEmpty()) {
+                        Text(stringResource(Res.string.account_no_matches), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                            style = MiuixTheme.textStyles.subtitle, fontWeight = FontWeight.Medium)
+                        if (group == null) Hint(stringResource(Res.string.account_search_retry))
+                        else TextButton(stringResource(Res.string.account_search_all), {
+                            state.selectGroup(null)
+                            list.requestScrollToItem(0)
+                            results.requestScrollToItem(0)
+                        })
+                    }
+                }
             }
         }
     }
@@ -254,8 +264,14 @@ private fun CodeList(
     padding: PaddingValues,
     modifier: Modifier = Modifier,
     active: Boolean,
-    onClear: (() -> Unit)? = null,
     header: (@Composable () -> Unit)? = null,
+    emptyContent: @Composable () -> Unit = {
+        Box(Modifier.size(84.dp).background(MiuixTheme.colorScheme.primary.copy(alpha = .1f), CircleShape), Alignment.Center) {
+            Symbol(MiuixIcons.Symbol.Key, null, Modifier.size(42.dp), tint = MiuixTheme.colorScheme.primary)
+        }
+        Text(stringResource(Res.string.account_empty), style = MiuixTheme.textStyles.subtitle, fontWeight = FontWeight.Medium)
+        Hint(stringResource(Res.string.account_empty_hint))
+    },
 ) {
     val tick = produceState(Clock.System.now().toEpochMilliseconds(), active, accounts.isEmpty()) {
         if (!active || accounts.isEmpty()) return@produceState
@@ -273,7 +289,7 @@ private fun CodeList(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         contentPadding = PaddingValues(
             start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 4.dp,
-            bottom = padding.calculateBottomPadding() + if (onClear == null) 108.dp else 16.dp,
+            bottom = padding.calculateBottomPadding() + if (header != null) 108.dp else 16.dp,
         ),
     ) {
         if (header != null && (state.fileWaiting || state.progress != null || state.error != null)) {
@@ -283,18 +299,7 @@ private fun CodeList(
             Column(
                 Modifier.fillParentMaxSize(), horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
-            ) {
-                if (onClear == null) {
-                    Box(Modifier.size(84.dp).background(MiuixTheme.colorScheme.primary.copy(alpha = .1f), CircleShape), Alignment.Center) {
-                        Symbol(MiuixIcons.Symbol.Key, null, Modifier.size(42.dp), tint = MiuixTheme.colorScheme.primary)
-                    }
-                    Text(stringResource(Res.string.account_empty), style = MiuixTheme.textStyles.subtitle, fontWeight = FontWeight.Medium)
-                    Hint(stringResource(Res.string.account_empty_hint))
-                } else {
-                    Hint(stringResource(Res.string.account_no_matches))
-                    TextButton(stringResource(Res.string.account_clear_filters), onClear)
-                }
-            }
+            ) { emptyContent() }
         }
         items(accounts, key = { it.id }) { account ->
             val otp = account.otp

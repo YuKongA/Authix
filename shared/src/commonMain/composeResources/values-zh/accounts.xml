@@ -3,10 +3,12 @@
     <string name="account_all">全部</string>
     <string name="account_search">搜索</string>
     <string name="account_search_hint">搜索服务或账户</string>
+    <string name="account_search_group_hint">在当前分组中搜索</string>
     <string name="account_no_matches">没有匹配的账户</string>
-    <string name="account_clear_filters">清除筛选</string>
+    <string name="account_search_retry">试试其他服务名称或账户名称。</string>
+    <string name="account_search_all">搜索所有分组</string>
     <string name="account_empty">还没有账户</string>
-    <string name="account_empty_hint">点按加号添加首个账户。</string>
+    <string name="account_empty_hint">点按“+”扫描二维码或输入密钥。</string>
     <string name="account_copy">复制验证码</string>
     <string name="account_manage">管理账户</string>
     <string name="account_add">添加账户</string>

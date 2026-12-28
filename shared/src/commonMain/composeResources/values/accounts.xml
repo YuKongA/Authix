@@ -3,10 +3,12 @@
     <string name="account_all">All</string>
     <string name="account_search">Search</string>
     <string name="account_search_hint">Search by service or account</string>
+    <string name="account_search_group_hint">Search this group</string>
     <string name="account_no_matches">No matching accounts</string>
-    <string name="account_clear_filters">Clear filters</string>
+    <string name="account_search_retry">Try another service or account name.</string>
+    <string name="account_search_all">Search all groups</string>
     <string name="account_empty">No accounts yet</string>
-    <string name="account_empty_hint">Tap + to add your first account.</string>
+    <string name="account_empty_hint">Tap + to scan a QR code or enter a key.</string>
     <string name="account_copy">Copy code</string>
     <string name="account_manage">Manage account</string>
     <string name="account_add">Add account</string>
