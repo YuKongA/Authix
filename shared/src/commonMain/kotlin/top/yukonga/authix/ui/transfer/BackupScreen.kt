@@ -74,8 +74,12 @@ internal fun BackupScreen(page: Page, state: AuthixState, device: DeviceUnlock, 
 @Composable
 internal fun ResumeFile(state: AuthixState) {
     val fresh = state.page == Page.CREATE
-    val hint = if (fresh) Res.string.transfer_resume_restore_hint else Res.string.transfer_resume_file_hint
-    val action = if (fresh) Res.string.transfer_resume_restore else Res.string.transfer_resume_file
+    val hint = when {
+        state.waitingForAccounts -> Res.string.account_file_resume
+        fresh -> Res.string.transfer_resume_restore_hint
+        else -> Res.string.transfer_resume_file_hint
+    }
+    val action = if (fresh && !state.waitingForAccounts) Res.string.transfer_resume_restore else Res.string.transfer_resume_file
     Hint(stringResource(hint))
     Primary(stringResource(action), state.busy, state::continueFile)
     TextButton(stringResource(Res.string.cancel), state::cancelFile, Modifier.fillMaxWidth(), enabled = !state.busy)

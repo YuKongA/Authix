@@ -19,7 +19,8 @@ import top.yukonga.authix.vault.VaultStore
 class AppVisibility(application: Application) : AndroidViewModel(application) {
     private val store = VaultStore(AtomicVaultFile(application.noBackupFilesDir))
     // Keep only the request generation across rotation, never a URI or an activity.
-    internal var pickerGeneration = -1L
+    internal var pickerGeneration: Long? = null
+    internal fun takePickerRequest(): Long? = pickerGeneration.also { pickerGeneration = null }
     val clipboard = AndroidClipboard(application, viewModelScope)
     val state = AuthixState(
         viewModelScope, store, SystemClock::elapsedRealtime, AndroidPreferences(application), AndroidVaultKey(), clipboard,

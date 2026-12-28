@@ -22,6 +22,7 @@ import top.yukonga.authix.transfer.TransferHost
 import top.yukonga.authix.ui.security.ProtectionScreen
 import top.yukonga.authix.ui.security.SecurityScreen
 import top.yukonga.authix.ui.security.UnlockScreen
+import top.yukonga.authix.ui.transfer.AccountExportScreen
 import top.yukonga.authix.ui.transfer.BackupScreen
 import top.yukonga.authix.ui.transfer.CameraScreen
 import top.yukonga.authix.ui.transfer.ExportQrScreen
@@ -106,6 +107,7 @@ private fun Destination(page: Page, state: AuthixState, device: DeviceUnlock, tr
         Page.RESTORE_SETUP, Page.LOCK_SETUP -> ProtectionScreen(page, state, device)
         Page.RESTORE, Page.BACKUP_START, Page.BACKUP_AUTH,
         Page.BACKUP_PASSWORD, Page.BACKUP_DONE -> BackupScreen(page, state, device, transfers)
+        Page.EXPORT_START, Page.EXPORT_AUTH, Page.EXPORT_DONE -> AccountExportScreen(page, state, device, transfers)
         Page.HOME -> AccountsScreen(state, transfers)
         Page.CAMERA -> if (state.page == page) CameraScreen(state, transfers)
         Page.IMPORT -> ImportScreen(state)

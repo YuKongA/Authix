@@ -14,6 +14,7 @@ import top.yukonga.authix.security.DeviceUnlock
 import top.yukonga.authix.storage.AtomicVaultFile
 import top.yukonga.authix.ui.AuthixApp
 import top.yukonga.authix.transfer.TransferHost
+import top.yukonga.authix.transfer.plain.AccountFormat
 import androidx.compose.runtime.Composable
 import top.yukonga.authix.ui.AuthixState
 import top.yukonga.authix.ui.Preferences
@@ -46,6 +47,8 @@ class AccountFlowTest {
             val transfers = object : TransferHost {
                 override fun openBackup(): Unit = error("Unexpected backup picker")
                 override fun createBackup(): Unit = error("Unexpected backup destination")
+                override fun openAccounts(): Unit = error("Unexpected account picker")
+                override fun createAccounts(format: AccountFormat): Unit = error("Unexpected account destination")
                 override fun chooseImage(): Unit = error("Unexpected image picker")
                 override fun requestCamera(): Unit = error("Unexpected camera")
                 override suspend fun encode(value: String): Nothing = error("Unexpected export")

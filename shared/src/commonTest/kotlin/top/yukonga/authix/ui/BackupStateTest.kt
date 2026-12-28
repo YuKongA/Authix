@@ -1,18 +1,27 @@
 package top.yukonga.authix.ui
 
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import top.yukonga.authix.accounts.Account
 import top.yukonga.authix.accounts.AccountCodec
 import top.yukonga.authix.otp.Otp
 import top.yukonga.authix.resources.Res
+import top.yukonga.authix.resources.account_file_invalid
+import top.yukonga.authix.resources.account_file_write
 import top.yukonga.authix.resources.transfer_backup_write
+import top.yukonga.authix.transfer.AccountInput
+import top.yukonga.authix.transfer.AccountOutput
 import top.yukonga.authix.transfer.BackupInput
 import top.yukonga.authix.transfer.BackupOutput
 import top.yukonga.authix.transfer.TransferFailure
 import top.yukonga.authix.transfer.backup.BackupV1
+import top.yukonga.authix.transfer.plain.AccountFiles
+import top.yukonga.authix.transfer.plain.AccountFormat
 import top.yukonga.authix.vault.VaultFile
 import top.yukonga.authix.crypto.Crypto
 import top.yukonga.authix.vault.DeviceKey
@@ -235,6 +244,143 @@ class BackupStateTest {
         reopened.unlock(VaultAccess.Password(password))
         settle()
         assertEquals(original.id, reopened.accounts.single().id)
+    }
+
+    @Test fun plainImportPreviewsBeforeCreatingOrMergingAndClearsAbandonedKeys() = runTest {
+        val file = TestFile()
+        val state = AuthixState(this, VaultStore(file), { 0L }, preferences, autoKey) {}
+        suspend fun settle() { coroutineContext[Job]!!.children.toList().joinAll() }
+        state.resume()
+        state.start()
+        settle()
+        val csv = "name,secret,group\nfirst,MY,work".encodeToByteArray()
+        state.selectedFile(state.epoch, AccountInput { csv })
+        settle()
+        assertTrue(csv.all { it == 0.toByte() })
+        assertEquals(Page.IMPORT, state.page)
+        assertNull(file.contents)
+        val abandoned = state.preview!!.rows.single().account
+        assertContentEquals(byteArrayOf(102), abandoned.otp.secret)
+        state.back()
+        assertContentEquals(byteArrayOf(0), abandoned.otp.secret)
+        assertNull(file.contents)
+
+        state.selectedFile(state.epoch, AccountInput { """[{"name":"first","secret":"MY","group":"work"}]""".encodeToByteArray() })
+        settle()
+        state.confirmImport()
+        assertEquals(Page.RESTORE_SETUP, state.page)
+        assertNull(file.contents)
+        state.setup(state.automatic)
+        settle()
+        assertEquals("work", state.accounts.single().group)
+        val original = file.contents
+        state.selectedFile(state.epoch, AccountInput { "name,secret\na,MY\nb,NOT!".encodeToByteArray() })
+        settle()
+        assertEquals(Res.string.account_file_invalid, state.error)
+        assertSame(original, file.contents)
+        state.selectedFile(state.epoch, AccountInput { "name,secret\nfirst,MY\nfirst,MZXW6\nsecond,MY".encodeToByteArray() })
+        settle()
+        assertSame(original, file.contents)
+        state.keepConflict(state.preview!!.rows[1].account.id, true)
+        state.confirmImport()
+        settle()
+        assertEquals(listOf("first", "first", "second"), state.accounts.map { it.otp.name })
+        assertContentEquals(byteArrayOf(102), state.accounts[0].otp.secret)
+        assertContentEquals("foo".encodeToByteArray(), state.accounts[1].otp.secret)
+    }
+
+    @Test fun plainExportReauthorizesAfterPickerAndWipesBothSuccessfulAndFailedWrites() = runTest {
+        val state = AuthixState(this, VaultStore(TestFile()), { 0L }, preferences, autoKey) {}
+        suspend fun settle() { coroutineContext[Job]!!.children.toList().joinAll() }
+        state.resume()
+        state.start()
+        settle()
+        state.setup(VaultAccess.Password(password))
+        settle()
+        state.update(listOf(Account(Otp("service", "name", byteArrayOf(102)))))
+        settle()
+        state.go(Page.SETTINGS)
+        state.go(Page.EXPORT_START)
+        val request = state.epoch
+        state.hide()
+        state.leave()
+        settle()
+        var borrowed: ByteArray? = null
+        var saved: ByteArray? = null
+        state.selectedFile(request, AccountOutput(AccountFormat.JSON) { borrowed = it; saved = it.copyOf() })
+        state.resume()
+        state.unlock(VaultAccess.Password(password))
+        settle()
+        assertTrue(state.fileWaiting)
+        state.continueFile()
+        assertEquals(Page.EXPORT_AUTH, state.page)
+        assertEquals(AccountFormat.JSON, state.exportFormat)
+        state.exportAccounts(VaultAccess.Password("incorrect"))
+        settle()
+        assertNull(borrowed)
+        assertEquals(Page.EXPORT_AUTH, state.page)
+        state.exportAccounts(VaultAccess.Password(password))
+        settle()
+        assertEquals(Page.EXPORT_DONE, state.page)
+        assertTrue(assertNotNull(borrowed).all { it == 0.toByte() })
+        val restored = AccountFiles.decode(AccountFormat.JSON, assertNotNull(saved)).single()
+        assertContentEquals(byteArrayOf(102), restored.otp.secret)
+        state.back()
+        assertEquals(Page.HOME, state.page)
+
+        state.go(Page.SETTINGS)
+        state.go(Page.EXPORT_START)
+        state.selectedFile(state.epoch, AccountOutput(AccountFormat.CSV) { error("Canceled export must not write") })
+        state.back()
+        assertEquals(Page.SETTINGS, state.page)
+        assertNull(state.exportFormat)
+        state.go(Page.EXPORT_START)
+        borrowed = null
+        state.selectedFile(state.epoch, AccountOutput(AccountFormat.CSV) {
+            borrowed = it
+            throw TransferFailure(TransferFailure.Reason.ACCOUNT_FILE_WRITE)
+        })
+        state.exportAccounts(VaultAccess.Password(password))
+        settle()
+        assertEquals(Page.EXPORT_START, state.page)
+        assertEquals(Res.string.account_file_write, state.error)
+        assertNull(state.exportFormat)
+        assertTrue(assertNotNull(borrowed).all { it == 0.toByte() })
+    }
+
+    @Test fun lateProviderFailureCannotReopenExportAfterLock() = runTest {
+        val state = AuthixState(this, VaultStore(TestFile()), { 0L }, preferences, autoKey) {}
+        suspend fun settle() { coroutineContext[Job]!!.children.toList().joinAll() }
+        state.resume()
+        state.start()
+        settle()
+        state.setup(VaultAccess.Password(password))
+        settle()
+        state.update(listOf(Account(Otp("service", "one", byteArrayOf(102)))))
+        settle()
+        state.go(Page.EXPORT_START)
+        val writing = CompletableDeferred<ByteArray>()
+        val pending = CompletableDeferred<Unit>()
+        state.selectedFile(state.epoch, AccountOutput(AccountFormat.JSON) { bytes ->
+            writing.complete(bytes)
+            withContext(NonCancellable) { pending.await() }
+            throw TransferFailure(TransferFailure.Reason.ACCOUNT_FILE_WRITE)
+        })
+        state.exportAccounts(VaultAccess.Password(password))
+        val borrowed = writing.await()
+        val export = coroutineContext[Job]!!.children.single()
+        state.hide()
+        state.leave()
+        coroutineContext[Job]!!.children.filter { it != export }.toList().joinAll()
+        state.resume()
+        pending.complete(Unit)
+        export.join()
+        assertEquals(Page.LOCKED, state.page)
+        assertNull(state.error)
+        assertNull(state.exportFormat)
+        assertTrue(borrowed.all { it == 0.toByte() })
+        state.back()
+        assertEquals(Page.LOCKED, state.page)
     }
 
     @Test fun immediateLockRequiresNewConsentAndExportAuthorization() = runTest {

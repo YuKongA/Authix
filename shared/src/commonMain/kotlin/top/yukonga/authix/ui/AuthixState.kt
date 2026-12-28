@@ -7,7 +7,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.StringResource
@@ -23,6 +25,8 @@ import top.yukonga.authix.security.DeviceBinding
 import top.yukonga.authix.security.DeviceFailure
 import top.yukonga.authix.security.DeviceUnlock
 import top.yukonga.authix.security.LockSession
+import top.yukonga.authix.transfer.AccountInput
+import top.yukonga.authix.transfer.AccountOutput
 import top.yukonga.authix.transfer.BackupInput
 import top.yukonga.authix.transfer.BackupOutput
 import top.yukonga.authix.transfer.ImageInput
@@ -34,6 +38,8 @@ import top.yukonga.authix.transfer.TransferHost
 import top.yukonga.authix.transfer.backup.BackupV1
 import top.yukonga.authix.transfer.google.MigrationBatch
 import top.yukonga.authix.transfer.google.MigrationResult
+import top.yukonga.authix.transfer.plain.AccountFiles
+import top.yukonga.authix.transfer.plain.AccountFormat
 import top.yukonga.authix.ui.transfer.messageResource
 import top.yukonga.authix.vault.DeviceKey
 import top.yukonga.authix.vault.Protection
@@ -50,6 +56,7 @@ internal enum class Page : NavKey {
     CAMERA, IMPORT, QR_AUTH, QR,
     RESTORE, RESTORE_SETUP, LOCK_SETUP, REMOVE_LOCK,
     BACKUP_START, BACKUP_AUTH, BACKUP_PASSWORD, BACKUP_DONE,
+    EXPORT_START, EXPORT_AUTH, EXPORT_DONE,
 }
 
 class AuthixState(
@@ -138,7 +145,8 @@ class AuthixState(
                 previous == Page.QR_AUTH && next == Page.QR -> navigation.replace(next)
             // Backup occupies one stack entry. A write can finish after hide() returns to authorization.
             previous == Page.BACKUP_START || previous == Page.BACKUP_AUTH ||
-                previous == Page.BACKUP_PASSWORD -> navigation.replace(next)
+                previous == Page.BACKUP_PASSWORD || previous == Page.EXPORT_START ||
+                previous == Page.EXPORT_AUTH -> navigation.replace(next)
             else -> navigation.push(next)
         }
         releasePage(previous)
@@ -167,7 +175,7 @@ class AuthixState(
         val previous = page
         if (!navigation.pop()) return
         when (previous) {
-            Page.RESTORE, Page.IMPORT, Page.BACKUP_AUTH, Page.BACKUP_PASSWORD -> discardFile()
+            Page.RESTORE, Page.IMPORT, Page.BACKUP_AUTH, Page.BACKUP_PASSWORD, Page.EXPORT_AUTH -> discardFile()
             else -> Unit
         }
         releasePage(previous)
@@ -254,6 +262,7 @@ class AuthixState(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: TransferFailure) {
+                if (current != generation) return@launch
                 error = failure.reason.messageResource
             } catch (failure: InvalidAccounts) {
                 error = when (failure.reason) {
@@ -388,33 +397,34 @@ class AuthixState(
         acceptCode(value)
     }
 
-    private var input: BackupInput? = null
-    private var destination: BackupOutput? = null
+    private var document: SelectedFile? = null
     private var creatingFromBackup = false
     private var backupGrant: LockSession.Challenge? = null
-    private var image: ImageInput? = null
+    internal val exportFormat get() = (document as? AccountOutput)?.format
+    internal val waitingForAccounts get() = document is AccountInput
     internal var fileWaiting by mutableStateOf(false)
         private set
 
     private fun discardFile() {
-        destination = null
-        input = null
-        image = null
+        document = null
         fileWaiting = false
         backupGrant = null
     }
 
     fun selectedFile(request: Long, file: SelectedFile) {
         if (busy && page != Page.LOADING) return
-        if (request == generation && page !in listOf(Page.CREATE, Page.HOME, Page.SETTINGS, Page.BACKUP_START)) return
         val lockedWhileChoosing = request != generation
-        if (lockedWhileChoosing && page != Page.LOCKED && page != Page.LOADING && page != Page.CREATE) return
-        discardFile()
-        when (file) {
-            is BackupInput -> input = file
-            is BackupOutput -> destination = file
-            is ImageInput -> image = file
+        val expected = if (lockedWhileChoosing) {
+            page == Page.LOCKED || page == Page.LOADING || page == Page.CREATE
+        } else when (file) {
+            is ImageInput -> page == Page.HOME
+            is AccountInput, is BackupInput -> page == Page.CREATE || page == Page.HOME || page == Page.SETTINGS
+            is AccountOutput -> page == Page.EXPORT_START
+            is BackupOutput -> page == Page.BACKUP_START
         }
+        if (!expected) return
+        discardFile()
+        document = file
         // A picker may outlive auto-lock. Keep only its document handle, never an
         // authorization or decoded result; require fresh unlock and explicit consent.
         fileWaiting = true
@@ -425,31 +435,84 @@ class AuthixState(
 
     internal fun continueFile() {
         if (!fileWaiting || busy) return
-        val selectedImage = image
         fileWaiting = false
-        when {
-            selectedImage != null && page == Page.HOME -> {
-                image = null
-                perform { acceptCode(selectedImage.read()) }
+        when (val file = document) {
+            is ImageInput -> {
+                document = null
+                if (page == Page.HOME) perform { acceptCode(file.read()) }
             }
-            input != null -> {
+            is AccountInput -> {
+                document = null
+                importAccounts(file)
+            }
+            is BackupInput -> {
                 creatingFromBackup = page == Page.CREATE
                 go(Page.RESTORE)
             }
-            destination != null && page != Page.CREATE -> go(Page.BACKUP_AUTH)
-            else -> discardFile()
+            is BackupOutput -> if (page == Page.CREATE) discardFile() else go(Page.BACKUP_AUTH)
+            is AccountOutput -> if (accounts.isEmpty()) discardFile() else go(Page.EXPORT_AUTH)
+            null -> Unit
         }
     }
 
+    private fun importAccounts(file: AccountInput) = perform {
+        val fresh = page == Page.CREATE
+        val data = file.read()
+        try {
+            val format = withContext(Dispatchers.Default) { AccountFiles.detect(data) }
+            val source = when (format) {
+                AccountFormat.JSON -> ImportPreview.Source.JSON
+                AccountFormat.CSV -> ImportPreview.Source.CSV
+            }
+            val items = AccountFiles.decode(format, data)
+            preview = ImportPreview(source, accounts, items, freshRestore = fresh)
+            go(Page.IMPORT)
+        } finally {
+            data.fill(0)
+        }
+    }
+
+    internal fun exportAccounts(access: VaultAccess) = perform {
+        val target = document as? AccountOutput ?: return@perform
+        if (!visible || page != Page.EXPORT_AUTH) return@perform
+        val snapshot = accounts
+        val purpose = "export:${target.format}"
+        val grant = session.challenge(purpose)
+        store.verify(access)
+        if (!visible || page != Page.EXPORT_AUTH) throw TransferFailure(TransferFailure.Reason.VERIFY_AGAIN)
+        val data = AccountFiles.encode(target.format, snapshot)
+        try {
+            if (!visible || page != Page.EXPORT_AUTH || document !== target || snapshot !== accounts ||
+                !session.consume(grant, purpose)) throw TransferFailure(TransferFailure.Reason.AUTH_EXPIRED)
+            writeFile(Page.EXPORT_START, Page.EXPORT_DONE) { target.write(data) }
+        } finally {
+            data.fill(0)
+        }
+    }
+
+    private suspend inline fun writeFile(retry: Page, done: Page, write: () -> Unit) {
+        // A provider may finish after lock() canceled this session. Never navigate in its successor.
+        val failure = try {
+            write()
+            null
+        } catch (error: TransferFailure) {
+            error
+        }
+        currentCoroutineContext().ensureActive()
+        discardFile()
+        go(if (failure == null) done else retry)
+        if (failure != null) throw failure
+    }
+
     internal fun restore(password: String) = perform {
-        val source = input ?: throw TransferFailure(TransferFailure.Reason.SELECT_BACKUP)
+        val source = document as? BackupInput ?: throw TransferFailure(TransferFailure.Reason.SELECT_BACKUP)
         val data = source.read()
         val items = try {
             BackupV1.decode(data, password)
         } finally {
             data.fill(0)
         }
-        input = null
+        document = null
         preview = ImportPreview(ImportPreview.Source.BACKUP, accounts, items, freshRestore = creatingFromBackup)
         go(Page.IMPORT)
     }
@@ -457,27 +520,21 @@ class AuthixState(
     internal fun authorizeBackup(access: VaultAccess) = perform {
         val challenge = session.challenge("backup")
         store.verify(access)
-        if (!visible || page != Page.BACKUP_AUTH || destination == null) throw TransferFailure(TransferFailure.Reason.VERIFY_AGAIN)
+        if (!visible || page != Page.BACKUP_AUTH || document !is BackupOutput) throw TransferFailure(TransferFailure.Reason.VERIFY_AGAIN)
         backupGrant = challenge
         go(Page.BACKUP_PASSWORD)
     }
 
     internal fun writeBackup(password: String) = perform {
-        val target = destination ?: throw TransferFailure(TransferFailure.Reason.SELECT_DESTINATION)
+        val target = document as? BackupOutput ?: throw TransferFailure(TransferFailure.Reason.SELECT_DESTINATION)
         val grant = backupGrant
         backupGrant = null
         val snapshot = accounts
-        try {
+        writeFile(Page.BACKUP_START, Page.BACKUP_DONE) {
             val data = BackupV1.encode(snapshot, password)
             if (grant == null || !visible || page != Page.BACKUP_PASSWORD || snapshot !== accounts ||
                 !session.consume(grant, "backup")) throw TransferFailure(TransferFailure.Reason.AUTH_EXPIRED)
             target.write(data)
-            destination = null
-            go(Page.BACKUP_DONE)
-        } catch (failure: TransferFailure) {
-            destination = null
-            go(Page.BACKUP_START)
-            throw failure
         }
     }
 

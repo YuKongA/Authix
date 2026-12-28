@@ -11,6 +11,7 @@ import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import top.yukonga.authix.resources.*
 import top.yukonga.authix.transfer.ImportPreview.Match
+import top.yukonga.authix.transfer.ImportPreview.Source
 import top.yukonga.authix.transfer.TransferHost
 import top.yukonga.authix.ui.*
 import top.yukonga.miuix.kmp.basic.*
@@ -53,6 +54,9 @@ internal fun ImportScreen(state: AuthixState) {
                     } else {
                         Text(stringResource(preview.source.labelResource))
                         Hint(stringResource(Res.string.transfer_import_summary, added, skipped, preview.rejected.size))
+                    }
+                    if (preview.source == Source.JSON || preview.source == Source.CSV) {
+                        Hint(stringResource(Res.string.account_file_preview_warning))
                     }
                 }
                 items(preview.rows, key = { it.account.id }) { row ->

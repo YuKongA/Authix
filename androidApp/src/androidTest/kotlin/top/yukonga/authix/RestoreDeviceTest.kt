@@ -1,6 +1,9 @@
 package top.yukonga.authix
 
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -13,6 +16,7 @@ import top.yukonga.authix.crypto.Algorithm
 import top.yukonga.authix.otp.Otp
 import top.yukonga.authix.otp.codeAt
 import top.yukonga.authix.storage.AtomicVaultFile
+import top.yukonga.authix.storage.writeVerifiedDocument
 import top.yukonga.authix.transfer.ImportPreview
 import top.yukonga.authix.transfer.TransferFailure
 import top.yukonga.authix.transfer.TransferFailure.Reason as TransferReason
@@ -24,6 +28,7 @@ import top.yukonga.authix.vault.Protection
 import top.yukonga.authix.vault.VaultStore
 import java.io.File
 import java.io.FileDescriptor
+import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.file.Files
 
@@ -104,6 +109,63 @@ class RestoreDeviceTest {
         pending.release()
         assertTrue(initial.contentEquals(storage.read()))
         assertTrue(AccountCodec.encode(current).contentEquals(VaultStore(AtomicVaultFile(dir)).unlock(VaultAccess.Password(original))))
+    }
+
+    @Test fun incompletePlaintextIsClearedButExistingFilesAreUntouched() = isolated { dir ->
+        val output = File(dir, "accounts.csv")
+        val data = "name,secret\na,MY\nb,MZXW6\n".encodeToByteArray()
+        output.writeBytes(data)
+        suspend fun failWith(reason: TransferReason) {
+            try {
+                writeVerifiedDocument(data, false, { output.inputStream() }) { mode ->
+                    if (mode == "wt") output.outputStream()
+                    else object : FileOutputStream(output) {
+                        override fun write(bytes: ByteArray, off: Int, len: Int) {
+                            super.write(bytes, off, len / 2)
+                            if (reason != TransferReason.ACCOUNT_FILE_VERIFY) throw IOException("out of space")
+                        }
+                    }
+                }
+                error("Expected export failure")
+            } catch (failure: TransferFailure) {
+                assertEquals(reason, failure.reason)
+            }
+        }
+        failWith(TransferReason.FILE_NOT_EMPTY)
+        assertTrue(data.contentEquals(output.readBytes()))
+        output.writeBytes(byteArrayOf())
+        failWith(TransferReason.ACCOUNT_FILE_WRITE)
+        assertEquals(0L, output.length())
+        failWith(TransferReason.ACCOUNT_FILE_VERIFY)
+        assertEquals(0L, output.length())
+        writeVerifiedDocument(data, false, { output.inputStream() }) { output.outputStream() }
+        assertTrue(data.contentEquals(output.readBytes()))
+    }
+
+    @Test fun cancelDuringPlaintextWriteClearsThePartialFile() = runTest {
+        val root = InstrumentationRegistry.getInstrumentation().targetContext.noBackupFilesDir
+        val document = File.createTempFile("plain-cancel-", ".json", root)
+        val started = CompletableDeferred<Unit>()
+        try {
+            val job = launch {
+                val owner = coroutineContext[kotlinx.coroutines.Job]!!
+                writeVerifiedDocument(ByteArray(20 * 1024) { 1 }, false, { document.inputStream() }) { mode ->
+                    if (mode == "wt") document.outputStream()
+                    else object : FileOutputStream(document) {
+                        override fun write(bytes: ByteArray, off: Int, len: Int) {
+                            super.write(bytes, off, len)
+                            started.complete(Unit)
+                            owner.cancel()
+                        }
+                    }
+                }
+            }
+            started.await()
+            job.cancelAndJoin()
+            assertEquals(0L, document.length())
+        } finally {
+            document.delete()
+        }
     }
 
     @Test fun partialWriteNeitherCreatesAnEmptyVaultNorDamagesAnExistingOne() = isolated { dir ->
