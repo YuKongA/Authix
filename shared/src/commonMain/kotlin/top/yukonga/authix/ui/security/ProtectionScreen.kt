@@ -10,6 +10,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -82,9 +83,8 @@ internal fun ProtectionOptions(
             body = stringResource(if (available) Res.string.password_setup_hint else Res.string.password_only_hint),
         )
         SecureGroup(backdrop) {
-            SecretInput(stringResource(Res.string.password_create), password, !state.busy)
-            SecretDivider()
-            SecretInput(stringResource(Res.string.password_confirm), confirm, !state.busy)
+            SecretInput(stringResource(Res.string.password_create), password, !state.busy, imeAction = ImeAction.Next)
+            SecretInput(stringResource(Res.string.password_confirm), confirm, !state.busy, imeAction = ImeAction.Done)
         }
         ErrorBanner(state.error)
         val action = when (page) {
@@ -194,7 +194,13 @@ internal fun Authorization(
             }
             val password = remember { TextFieldState() }
             SecureGroup(backdrop) {
-                SecretInput(stringResource(Res.string.password_label), password, !state.busy, Modifier.focusRequester(passwordFocus))
+                SecretInput(
+                    stringResource(Res.string.password_label),
+                    password,
+                    !state.busy,
+                    Modifier.focusRequester(passwordFocus),
+                    imeAction = ImeAction.Done,
+                )
             }
             ErrorBanner(state.error)
             Primary(action, state.busy) {

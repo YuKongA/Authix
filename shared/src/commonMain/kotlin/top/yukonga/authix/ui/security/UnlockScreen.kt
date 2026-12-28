@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -243,12 +244,15 @@ internal fun SecurityScreen(page: Page, state: AuthixState, device: DeviceUnlock
             },
         )
         SecretCardGroup {
-            if (mode.hasPassword) SecretInput(stringResource(Res.string.password_current), current, !state.busy)
+            if (mode.hasPassword) SecretInput(
+                stringResource(Res.string.password_current),
+                current,
+                !state.busy,
+                imeAction = if (enable) ImeAction.Done else ImeAction.Next,
+            )
             if (!enable) {
-                if (mode.hasPassword) SecretDivider()
-                SecretInput(stringResource(Res.string.password_new), new, !state.busy)
-                SecretDivider()
-                SecretInput(stringResource(Res.string.password_confirm), confirm, !state.busy)
+                SecretInput(stringResource(Res.string.password_new), new, !state.busy, imeAction = ImeAction.Next)
+                SecretInput(stringResource(Res.string.password_confirm), confirm, !state.busy, imeAction = ImeAction.Done)
             }
         }
         ErrorBanner(state.error)

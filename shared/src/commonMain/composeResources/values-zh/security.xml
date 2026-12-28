@@ -20,6 +20,7 @@
     <string name="password_setup_hint">至少 8 个字符，忘记后无法找回</string>
     <string name="password_only_hint">设备解锁不可用，请设置至少 8 个字符的应用密码（忘记后无法找回）</string>
     <string name="password_label">应用密码</string>
+    <string name="password_placeholder">输入密码</string>
     <string name="password_create">设置应用密码</string>
     <string name="password_confirm">确认应用密码</string>
     <string name="password_current">当前应用密码</string>

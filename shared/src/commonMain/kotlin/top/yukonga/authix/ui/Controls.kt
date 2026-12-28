@@ -1,22 +1,44 @@
 package top.yukonga.authix.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicSecureTextField
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import top.yukonga.authix.resources.*
 import top.yukonga.miuix.kmp.basic.*
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import kotlin.math.max
 
 @Composable
 internal fun Form(
@@ -53,8 +75,151 @@ internal fun PreferenceGroup(
 }
 
 @Composable
-internal fun SecretField(label: String, state: TextFieldState, enabled: Boolean = true) {
-    Card(Modifier.fillMaxWidth()) { SecretInput(label, state, enabled) }
+internal fun EditRow(
+    title: String,
+    state: TextFieldState,
+    enabled: Boolean,
+    hint: String = "",
+    summary: String? = null,
+    error: StringResource? = null,
+    secret: Boolean = false,
+    numeric: Boolean = false,
+    imeAction: ImeAction = ImeAction.Next,
+    inputModifier: Modifier = Modifier,
+    onClearError: () -> Unit = {},
+) {
+    val colors = MiuixTheme.colorScheme
+    val focusRequester = remember { FocusRequester() }
+    val notice = remember { BringIntoViewRequester() }
+    val hasError = error != null
+    if (hasError) {
+        LaunchedEffect(error) { notice.bringIntoView() }
+        LaunchedEffect(error) {
+            snapshotFlow { state.text }.drop(1).first()
+            onClearError()
+        }
+    }
+    val titleColor = if (enabled) colors.onSurface else colors.disabledOnSecondaryVariant
+    val valueColor = when {
+        hasError -> colors.error
+        enabled -> colors.onSurface
+        else -> colors.disabledOnSecondaryVariant
+    }
+    val placeholderColor = if (enabled) colors.onSurfaceVariantActions else colors.disabledOnSecondaryVariant
+    val textStyle = MiuixTheme.textStyles.main.copy(textAlign = TextAlign.End, color = valueColor)
+    val keyboardOptions = KeyboardOptions(
+        autoCorrectEnabled = false,
+        keyboardType = when {
+            numeric -> KeyboardType.Number
+            secret -> KeyboardType.Password
+            else -> KeyboardType.Text
+        },
+        imeAction = imeAction,
+    )
+    val fieldModifier = inputModifier
+        .fillMaxWidth()
+        .focusRequester(focusRequester)
+        .semantics {
+            contentDescription = title
+            onClick {
+                if (enabled) focusRequester.requestFocus()
+                true
+            }
+        }
+
+    Column(
+        modifier = Modifier
+            .bringIntoViewRequester(notice)
+            .fillMaxWidth()
+            .clickable(enabled = enabled, indication = null, interactionSource = null) {
+                focusRequester.requestFocus()
+            }
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Layout(
+            content = {
+                Text(
+                    text = title,
+                    fontSize = MiuixTheme.textStyles.headline1.fontSize,
+                    fontWeight = FontWeight.Medium,
+                    color = titleColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (secret) {
+                    BasicSecureTextField(
+                        state = state,
+                        modifier = fieldModifier,
+                        enabled = enabled,
+                        textStyle = textStyle,
+                        keyboardOptions = keyboardOptions,
+                        cursorBrush = SolidColor(colors.primary),
+                        decorator = { inner ->
+                            Box(Modifier.fillMaxWidth(), Alignment.CenterEnd) {
+                                if (state.text.isEmpty() && hint.isNotEmpty()) {
+                                    Text(hint, color = placeholderColor, style = MiuixTheme.textStyles.main,
+                                        textAlign = TextAlign.End, maxLines = 1, softWrap = false)
+                                }
+                                inner()
+                            }
+                        },
+                    )
+                } else {
+                    BasicTextField(
+                        state = state,
+                        modifier = fieldModifier,
+                        enabled = enabled,
+                        textStyle = textStyle,
+                        keyboardOptions = keyboardOptions,
+                        lineLimits = TextFieldLineLimits.SingleLine,
+                        cursorBrush = SolidColor(colors.primary),
+                        decorator = { inner ->
+                            Box(Modifier.fillMaxWidth(), Alignment.CenterEnd) {
+                                if (state.text.isEmpty() && hint.isNotEmpty()) {
+                                    Text(hint, color = placeholderColor, style = MiuixTheme.textStyles.main,
+                                        textAlign = TextAlign.End, maxLines = 1, softWrap = false)
+                                }
+                                inner()
+                            }
+                        },
+                    )
+                }
+            },
+        ) { measurables, constraints ->
+            val leftConstraints = constraints.copy(minWidth = 0, maxWidth = constraints.maxWidth / 2)
+            val titlePlaceable = measurables[0].measure(leftConstraints)
+            val gap = 16.dp.roundToPx()
+            val rightWidth = (constraints.maxWidth - titlePlaceable.width - gap).coerceAtLeast(0)
+            val inputPlaceable = measurables[1].measure(constraints.copy(minWidth = rightWidth, maxWidth = rightWidth))
+            val height = max(titlePlaceable.height, inputPlaceable.height)
+            layout(constraints.maxWidth, height) {
+                titlePlaceable.placeRelative(0, (height - titlePlaceable.height) / 2)
+                inputPlaceable.placeRelative(constraints.maxWidth - inputPlaceable.width, (height - inputPlaceable.height) / 2)
+            }
+        }
+        if (error != null) {
+            InlineError(error, Modifier.padding(top = 6.dp))
+        } else if (summary != null) {
+            Text(
+                text = summary,
+                modifier = Modifier.padding(top = 4.dp),
+                style = MiuixTheme.textStyles.body2,
+                color = if (enabled) colors.onSurfaceVariantSummary else colors.disabledOnSecondaryVariant,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun SecretField(
+    label: String,
+    state: TextFieldState,
+    enabled: Boolean = true,
+    imeAction: ImeAction = ImeAction.Done,
+) {
+    Card(Modifier.fillMaxWidth()) { SecretInput(label, state, enabled, imeAction = imeAction) }
 }
 
 @Composable
@@ -63,25 +228,21 @@ internal fun SecretCardGroup(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-internal fun SecretDivider() {
-    HorizontalDivider(Modifier.padding(horizontal = 18.dp))
-}
-
-@Composable
-internal fun SecretInput(label: String, state: TextFieldState, enabled: Boolean, modifier: Modifier = Modifier) {
-    BasicSecureTextField(
+internal fun SecretInput(
+    label: String,
+    state: TextFieldState,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    imeAction: ImeAction = ImeAction.Next,
+) {
+    EditRow(
+        title = label,
         state = state,
         enabled = enabled,
-        modifier = modifier.fillMaxWidth().semantics { contentDescription = label },
-        textStyle = MiuixTheme.textStyles.main.copy(color = MiuixTheme.colorScheme.onSurface),
-        cursorBrush = SolidColor(MiuixTheme.colorScheme.primary),
-        decorator = { field ->
-            Column(Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
-                Hint(label)
-                Spacer(Modifier.height(5.dp))
-                field()
-            }
-        },
+        hint = stringResource(Res.string.password_placeholder),
+        secret = true,
+        imeAction = imeAction,
+        inputModifier = modifier,
     )
 }
 

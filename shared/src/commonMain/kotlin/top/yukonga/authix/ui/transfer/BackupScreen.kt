@@ -5,6 +5,7 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
 import top.yukonga.authix.resources.*
@@ -72,9 +73,8 @@ internal fun BackupScreen(page: Page, state: AuthixState, device: DeviceUnlock, 
                 val confirm = remember { TextFieldState() }
                 NoticeCard(NoticeTone.INFO, body = stringResource(Res.string.transfer_backup_password_hint))
                 SecretCardGroup {
-                    SecretInput(stringResource(Res.string.transfer_backup_password), password, !state.busy)
-                    SecretDivider()
-                    SecretInput(stringResource(Res.string.transfer_confirm_backup_password), confirm, !state.busy)
+                    SecretInput(stringResource(Res.string.transfer_backup_password), password, !state.busy, imeAction = ImeAction.Next)
+                    SecretInput(stringResource(Res.string.transfer_confirm_backup_password), confirm, !state.busy, imeAction = ImeAction.Done)
                 }
                 ErrorBanner(state.error)
                 Primary(stringResource(Res.string.transfer_save_backup), state.busy) {

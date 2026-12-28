@@ -20,6 +20,7 @@
     <string name="password_setup_hint">Use at least 8 characters. Forgotten app passwords can’t be recovered</string>
     <string name="password_only_hint">Device unlock is unavailable. Choose an app password with at least 8 characters. You can’t recover it if you forget it</string>
     <string name="password_label">App password</string>
+    <string name="password_placeholder">Enter password</string>
     <string name="password_create">Set app password</string>
     <string name="password_confirm">Confirm app password</string>
     <string name="password_current">Current app password</string>
