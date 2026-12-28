@@ -84,6 +84,8 @@
     <string name="effect_unavailable">此设备不支持该效果</string>
     <string name="background_blur">背景模糊</string>
     <string name="smooth_corners">平滑圆角</string>
+    <string name="cross_axis_interception">跨轴拦截</string>
+    <string name="cross_axis_interception_hint">列表滚动时可横滑切页，切页时也可立即竖滑。</string>
     <plurals name="import_ready">
         <item quantity="other">准备导入 %1$d 个账户</item>
     </plurals>

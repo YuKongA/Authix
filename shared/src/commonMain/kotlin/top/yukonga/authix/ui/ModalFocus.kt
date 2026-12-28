@@ -31,7 +31,8 @@ internal class ModalFocus {
     val last = FocusRequester()
     var visible by mutableStateOf(false)
         private set
-    private var active by mutableStateOf(false)
+    var active by mutableStateOf(false)
+        private set
 
     fun open() {
         active = true

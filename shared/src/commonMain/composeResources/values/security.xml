@@ -84,6 +84,8 @@
     <string name="effect_unavailable">Not supported on this device</string>
     <string name="background_blur">Background blur</string>
     <string name="smooth_corners">Smooth corners</string>
+    <string name="cross_axis_interception">Cross-axis interception</string>
+    <string name="cross_axis_interception_hint">Swipe between pages while scrolling, or scroll before a page settles.</string>
     <plurals name="import_ready">
         <item quantity="one">Ready to import %1$d account</item>
         <item quantity="other">Ready to import %1$d accounts</item>

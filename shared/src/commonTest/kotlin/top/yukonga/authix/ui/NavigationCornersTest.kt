@@ -1,11 +1,20 @@
 package top.yukonga.authix.ui
 
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class NavigationCornersTest {
+    @Test fun railRequiresEnoughSafeWidthAndALandscapeOrTabletWindow() {
+        assertFalse(useNavigationRail(412.dp, 915.dp, 412.dp))
+        assertFalse(useNavigationRail(600.dp, 720.dp, 600.dp))
+        assertTrue(useNavigationRail(600.dp, 719.dp, 600.dp))
+        assertFalse(useNavigationRail(640.dp, 360.dp, 599.dp))
+        assertTrue(useNavigationRail(840.dp, 1200.dp, 840.dp))
+    }
+
     @Test fun screenCornersFollowTheHostRatherThanTheWidthClass() {
         val phone = IntSize(1080, 2340)
         val tablet = IntSize(2560, 1600)

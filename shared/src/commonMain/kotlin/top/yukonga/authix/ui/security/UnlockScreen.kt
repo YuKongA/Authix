@@ -139,62 +139,66 @@ private fun DevicePreference(state: AuthixState, device: DeviceUnlock, configure
 }
 
 @Composable
-internal fun SecurityScreen(page: Page, state: AuthixState, device: DeviceUnlock, host: TransferHost) {
+internal fun SettingsScreen(state: AuthixState, device: DeviceUnlock, host: TransferHost) {
     val mode = state.protection ?: return
-    if (page == Page.SETTINGS) {
-        val scene = LocalPageBackdrop.current
-        val shaders = isRuntimeShaderSupported()
-        Form(stringResource(Res.string.settings), state::back, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 12.dp)) {
-            PreferenceGroup(stringResource(Res.string.security)) {
-                if (mode == Protection.AUTOMATIC) {
-                    ArrowPreference(stringResource(Res.string.enable_app_lock), summary = stringResource(Res.string.lock_off_hint), onClick = { state.go(Page.LOCK_SETUP) })
-                } else {
-                    if (mode.hasPassword) {
-                        DevicePreference(state, device, mode.hasDevice)
-                    }
-                    ArrowPreference(stringResource(if (mode.hasPassword) Res.string.change_password else Res.string.add_password),
-                        summary = if (mode.hasPassword) null else stringResource(Res.string.add_password_hint),
-                        onClick = { state.go(Page.PASSWORD) }, enabled = !state.busy)
-                    SwitchPreference(state.autoPrompt, state::changeAutoPrompt, stringResource(Res.string.auto_prompt),
-                        summary = stringResource(Res.string.auto_prompt_hint))
-                    GlassDropdownPreference(
-                        title = stringResource(Res.string.lock_delay), items = delayLabels.map { stringResource(it) },
-                        selectedIndex = delays.indexOf(state.timeout), backdrop = scene,
-                        onSelectedIndexChange = { state.setLockDelay(delays[it]) },
-                    )
-                    ArrowPreference(stringResource(Res.string.lock_now), onClick = state::lock)
-                    ArrowPreference(stringResource(Res.string.disable_app_lock), onClick = { state.go(Page.REMOVE_LOCK) }, enabled = !state.busy)
+    val scene = LocalPageBackdrop.current
+    val shaders = isRuntimeShaderSupported()
+    Form(stringResource(Res.string.settings), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 12.dp)) {
+        PreferenceGroup(stringResource(Res.string.security)) {
+            if (mode == Protection.AUTOMATIC) {
+                ArrowPreference(stringResource(Res.string.enable_app_lock), summary = stringResource(Res.string.lock_off_hint), onClick = { state.go(Page.LOCK_SETUP) })
+            } else {
+                if (mode.hasPassword) {
+                    DevicePreference(state, device, mode.hasDevice)
                 }
-            }
-            PreferenceGroup(stringResource(Res.string.data_management)) {
-                ArrowPreference(stringResource(Res.string.import_backup), summary = stringResource(Res.string.import_backup_hint), onClick = host::openBackup,
-                    enabled = !state.busy && state.progress == null)
-                ArrowPreference(stringResource(Res.string.encrypted_backup), summary = stringResource(Res.string.encrypted_backup_hint), onClick = { state.go(Page.BACKUP_START) }, enabled = !state.busy)
-                ArrowPreference(stringResource(Res.string.account_file_import), summary = stringResource(Res.string.account_file_import_hint),
-                    onClick = host::openAccounts, enabled = !state.busy && state.progress == null)
-                ArrowPreference(stringResource(Res.string.account_file_export), summary = stringResource(Res.string.account_file_export_hint),
-                    onClick = { state.go(Page.EXPORT_START) }, enabled = !state.busy && state.accounts.isNotEmpty())
-            }
-            val error = state.error
-            if (state.page == Page.SETTINGS && error != null) {
-                val notice = remember { BringIntoViewRequester() }
-                Box(Modifier.bringIntoViewRequester(notice).padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    ErrorText(error)
-                }
-                LaunchedEffect(error) { notice.bringIntoView() }
-            }
-            PreferenceGroup(stringResource(Res.string.appearance)) {
+                ArrowPreference(stringResource(if (mode.hasPassword) Res.string.change_password else Res.string.add_password),
+                    summary = if (mode.hasPassword) null else stringResource(Res.string.add_password_hint),
+                    onClick = { state.go(Page.PASSWORD) }, enabled = !state.busy)
+                SwitchPreference(state.autoPrompt, state::changeAutoPrompt, stringResource(Res.string.auto_prompt),
+                    summary = stringResource(Res.string.auto_prompt_hint))
                 GlassDropdownPreference(
-                    title = stringResource(Res.string.theme_mode), items = modes.map { stringResource(it) }, selectedIndex = state.appearance.ordinal,
-                    onSelectedIndexChange = { state.theme(Appearance.entries[it]) }, backdrop = scene,
+                    title = stringResource(Res.string.lock_delay), items = delayLabels.map { stringResource(it) },
+                    selectedIndex = delays.indexOf(state.timeout), backdrop = scene,
+                    onSelectedIndexChange = { state.setLockDelay(delays[it]) },
                 )
-                val unavailable = if (shaders) null else stringResource(Res.string.effect_unavailable)
-                SwitchPreference(scene != null, state::changeBlur, stringResource(Res.string.background_blur), summary = unavailable, enabled = shaders)
-                SwitchPreference(isSquircleEnabled(), state::changeCorners, stringResource(Res.string.smooth_corners), summary = unavailable, enabled = shaders)
+                ArrowPreference(stringResource(Res.string.lock_now), onClick = state::lock)
+                ArrowPreference(stringResource(Res.string.disable_app_lock), onClick = { state.go(Page.REMOVE_LOCK) }, enabled = !state.busy)
             }
         }
-        return
+        PreferenceGroup(stringResource(Res.string.data_management)) {
+            ArrowPreference(stringResource(Res.string.import_backup), summary = stringResource(Res.string.import_backup_hint), onClick = host::openBackup,
+                enabled = !state.busy && state.progress == null)
+            ArrowPreference(stringResource(Res.string.encrypted_backup), summary = stringResource(Res.string.encrypted_backup_hint), onClick = { state.go(Page.BACKUP_START) }, enabled = !state.busy)
+            ArrowPreference(stringResource(Res.string.account_file_import), summary = stringResource(Res.string.account_file_import_hint),
+                onClick = host::openAccounts, enabled = !state.busy && state.progress == null)
+            ArrowPreference(stringResource(Res.string.account_file_export), summary = stringResource(Res.string.account_file_export_hint),
+                onClick = { state.go(Page.EXPORT_START) }, enabled = !state.busy && state.accounts.isNotEmpty())
+        }
+        val error = state.error
+        if (state.onSettings && error != null) {
+            val notice = remember { BringIntoViewRequester() }
+            Box(Modifier.bringIntoViewRequester(notice).padding(horizontal = 16.dp, vertical = 8.dp)) {
+                ErrorText(error)
+            }
+            LaunchedEffect(error) { notice.bringIntoView() }
+        }
+        PreferenceGroup(stringResource(Res.string.appearance)) {
+            GlassDropdownPreference(
+                title = stringResource(Res.string.theme_mode), items = modes.map { stringResource(it) }, selectedIndex = state.appearance.ordinal,
+                onSelectedIndexChange = { state.theme(Appearance.entries[it]) }, backdrop = scene,
+            )
+            val unavailable = if (shaders) null else stringResource(Res.string.effect_unavailable)
+            SwitchPreference(scene != null, state::changeBlur, stringResource(Res.string.background_blur), summary = unavailable, enabled = shaders)
+            SwitchPreference(isSquircleEnabled(), state::changeCorners, stringResource(Res.string.smooth_corners), summary = unavailable, enabled = shaders)
+            SwitchPreference(state.crossAxisInterception, state::changeCrossAxisInterception, stringResource(Res.string.cross_axis_interception),
+                summary = stringResource(Res.string.cross_axis_interception_hint))
+        }
     }
+}
+
+@Composable
+internal fun SecurityScreen(page: Page, state: AuthixState, device: DeviceUnlock) {
+    val mode = state.protection ?: return
     if (page == Page.REMOVE_LOCK) {
         Form(stringResource(Res.string.disable_app_lock), state::back) {
             Hint(stringResource(Res.string.lock_off_warning))

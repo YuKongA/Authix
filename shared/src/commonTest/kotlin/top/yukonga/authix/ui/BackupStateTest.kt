@@ -68,7 +68,7 @@ class BackupStateTest {
         settle()
         state.setup(VaultAccess.Password(password))
         settle()
-        state.go(Page.SETTINGS)
+        state.selectTab(HomeTab.SETTINGS)
         state.windowFocusChanged(focused = false, systemUi = false)
         assertEquals(AppDisplay.HIDDEN, state.display)
         assertFalse(state.visible)
@@ -81,7 +81,7 @@ class BackupStateTest {
         assertEquals(AppDisplay.SYSTEM_OVERLAY, state.display)
         assertFalse(state.visible)
         state.resume()
-        assertEquals(Page.SETTINGS, state.page)
+        assertTrue(state.onSettings)
         state.hide()
         assertEquals(AppDisplay.HIDDEN, state.display)
         state.resume()
@@ -92,7 +92,7 @@ class BackupStateTest {
         assertEquals(AppDisplay.HIDDEN, state.display)
         now = 29_999L
         state.resume()
-        assertEquals(Page.SETTINGS, state.page)
+        assertTrue(state.onSettings)
         val request = state.epoch
         state.hide(systemUi = true)
         state.leave()
@@ -132,7 +132,7 @@ class BackupStateTest {
         assertEquals(Page.LOCKED, reopened.page)
         reopened.windowFocusChanged(focused = true, systemUi = false)
         settle()
-        assertEquals(Page.HOME, reopened.page)
+        assertTrue(reopened.onAccounts)
     }
 
     @Test fun interruptedPasswordCheckPromptsOnceOnReturnButSystemPromptDoesNotLoop() = runTest {
@@ -212,7 +212,7 @@ class BackupStateTest {
         assertNull(state.draft)
         assertTrue(pending.secret.text.isEmpty())
         settle()
-        assertEquals(Page.HOME, state.page)
+        assertTrue(state.onAccounts)
         assertEquals(second.id, state.accounts.single().id)
     }
 
@@ -337,9 +337,9 @@ class BackupStateTest {
         settle()
         reopened.resume()
         settle()
-        assertEquals(Page.HOME, reopened.page)
+        assertTrue(reopened.onAccounts)
         assertContentEquals(byteArrayOf(3, 4), reopened.accounts.single().otp.secret)
-        reopened.go(Page.SETTINGS)
+        reopened.selectTab(HomeTab.SETTINGS)
         reopened.go(Page.LOCK_SETUP)
         reopened.setup(VaultAccess.Password(password))
         settle()
@@ -416,7 +416,7 @@ class BackupStateTest {
         settle()
         state.update(listOf(Account(Otp("service", "name", byteArrayOf(102)))))
         settle()
-        state.go(Page.SETTINGS)
+        state.selectTab(HomeTab.SETTINGS)
         state.go(Page.EXPORT_START)
         val request = state.epoch
         state.hide()
@@ -443,13 +443,13 @@ class BackupStateTest {
         val restored = AccountFiles.decode(assertNotNull(saved)).accounts.single()
         assertContentEquals(byteArrayOf(102), restored.otp.secret)
         state.back()
-        assertEquals(Page.HOME, state.page)
+        assertTrue(state.onAccounts)
 
-        state.go(Page.SETTINGS)
+        state.selectTab(HomeTab.SETTINGS)
         state.go(Page.EXPORT_START)
         state.selectedFile(state.epoch, AccountOutput(AccountFormat.CSV) { error("Canceled export must not write") })
         state.back()
-        assertEquals(Page.SETTINGS, state.page)
+        assertTrue(state.onSettings)
         assertNull(state.exportFormat)
         state.go(Page.EXPORT_START)
         borrowed = null
@@ -548,8 +548,8 @@ class BackupStateTest {
         settle()
         assertEquals(Page.BACKUP_DONE, state.page)
         state.back()
-        assertEquals(Page.HOME, state.page)
-        state.go(Page.SETTINGS)
+        assertTrue(state.onAccounts)
+        state.selectTab(HomeTab.SETTINGS)
         state.go(Page.PASSWORD)
         state.lock()
         settle()
@@ -566,7 +566,7 @@ class BackupStateTest {
         settle()
         state.setup(state.automatic)
         settle()
-        state.go(Page.SETTINGS)
+        state.selectTab(HomeTab.SETTINGS)
         for (failure in listOf(false, true)) {
             state.go(Page.BACKUP_START)
             state.selectedFile(state.epoch, BackupOutput {
@@ -581,7 +581,7 @@ class BackupStateTest {
             assertEquals(if (failure) Page.BACKUP_START else Page.BACKUP_DONE, state.page)
             assertEquals(if (failure) Res.string.transfer_backup_write else null, state.error)
             state.back()
-            assertEquals(Page.SETTINGS, state.page)
+            assertTrue(state.onSettings)
         }
     }
 
@@ -619,7 +619,7 @@ class BackupStateTest {
         assertNull(file.read())
         state.setup(VaultAccess.Password(password))
         settle()
-        assertEquals(Page.HOME, state.page)
+        assertTrue(state.onAccounts)
         val cold = AccountCodec.decode(VaultStore(file).unlock(VaultAccess.Password(password)))
         assertEquals(input.map { it.id }, cold.map { it.id })
         assertEquals(listOf("work", "personal"), cold.map { it.group })

@@ -47,6 +47,7 @@ import top.yukonga.authix.resources.*
 import top.yukonga.authix.transfer.TransferHost
 import top.yukonga.authix.ui.transfer.ResumeFile
 import top.yukonga.miuix.kmp.basic.*
+import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.glass.*
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
@@ -59,10 +60,9 @@ import top.yukonga.miuix.kmp.utils.overScrollVertical
 import kotlin.time.Clock
 
 @Composable
-internal fun AccountsScreen(state: AuthixState, transfers: TransferHost) {
+internal fun AccountsScreen(state: AuthixState, transfers: TransferHost, add: ModalFocus, search: ModalFocus) {
     val interactive = state.display == AppDisplay.FOREGROUND
-    val add = remember(interactive) { ModalFocus() }
-    val search = remember(interactive) { ModalFocus() }
+    val hasRail = LocalHomeInsets.current?.rail != null
     val searching = search.visible
     val accounts = state.accounts
     val groups = remember(accounts) { accounts.map { it.group }.filter { it.isNotEmpty() }.distinct() }
@@ -78,12 +78,11 @@ internal fun AccountsScreen(state: AuthixState, transfers: TransferHost) {
     val horizontal = safe.only(WindowInsetsSides.Horizontal)
     val background = search.background().then(add.background())
     // A keyed list preserves its visible account when a notice is inserted before it.
-    LaunchedEffect(state.page, state.error, state.progress, state.fileWaiting) {
-        if (state.page == Page.HOME && (state.error != null || state.progress != null || state.fileWaiting)) {
+    LaunchedEffect(state.onAccounts, state.error, state.progress, state.fileWaiting) {
+        if (state.onAccounts && (state.error != null || state.progress != null || state.fileWaiting)) {
             list.scrollToItem(0)
         }
     }
-    var fabFocused by remember { mutableStateOf(false) }
     GlassPage(
         title = stringResource(Res.string.account_title),
         scrolled = list.canScrollBackward,
@@ -92,10 +91,13 @@ internal fun AccountsScreen(state: AuthixState, transfers: TransferHost) {
         barModifier = Modifier.glassSearchBarTransition(searching, blur) { searchAlpha.value },
         actions = {
             if (accounts.isNotEmpty()) {
-                BarAction(MiuixIcons.Symbol.Search, stringResource(Res.string.account_search), Modifier.focusRequester(search.trigger), search::open)
+                BarAction(MiuixIcons.Symbol.Search, stringResource(Res.string.account_search), Modifier.focusRequester(search.trigger)) {
+                    if (state.onAccounts) search.open()
+                }
             }
-            if (accounts.size > 1) BarAction(MiuixIcons.Symbol.Sort1, stringResource(Res.string.account_reorder)) { state.go(Page.REORDER) }
-            BarAction(MiuixIcons.Symbol.Settings, stringResource(Res.string.settings)) { state.go(Page.SETTINGS) }
+            if (accounts.size > 1) BarAction(MiuixIcons.Symbol.Sort1, stringResource(Res.string.account_reorder)) {
+                if (state.onAccounts) state.go(Page.REORDER)
+            }
         },
         tabs = { bars ->
             if (interactive && groups.isNotEmpty()) {
@@ -119,13 +121,10 @@ internal fun AccountsScreen(state: AuthixState, transfers: TransferHost) {
             }
         },
         floating = { bars ->
-            if (!searching) GlassFloatingActionButton(
-                onClick = { if (!state.busy) add.open() }, backdrop = bars,
-                modifier = Modifier.windowInsetsPadding(horizontal).padding(end = 8.dp, bottom = 12.dp)
-                    .focusRequester(add.trigger).onFocusChanged { fabFocused = it.isFocused }
-                    .then(if (fabFocused) Modifier.border(2.dp, MiuixTheme.colorScheme.onSurface, CircleShape) else Modifier),
-            ) {
-                Symbol(MiuixIcons.Symbol.Add, stringResource(Res.string.account_add), Modifier.size(26.dp), tint = MiuixTheme.colorScheme.onPrimary)
+            if (hasRail && !searching) {
+                AddAccountButton(add, bars, Modifier.windowInsetsPadding(horizontal).padding(end = 8.dp, bottom = 12.dp)) {
+                    if (interactive && state.onAccounts && !state.busy) add.open()
+                }
             }
         },
     ) { padding ->
@@ -135,10 +134,10 @@ internal fun AccountsScreen(state: AuthixState, transfers: TransferHost) {
             }
         } else {
             CodeList(filtered, state, list, padding, Modifier.pageScroll(scroll),
-                active = interactive && !searching && state.page == Page.HOME, header = {
+                active = interactive && !searching && state.onAccounts, header = {
                     if (state.fileWaiting) ResumeFile(state)
                     if (state.progress != null) MigrationProgress(state, transfers)
-                    ErrorText(state.error)
+                    if (state.onAccounts) ErrorText(state.error)
                 })
         }
     }
@@ -165,7 +164,7 @@ internal fun AccountsScreen(state: AuthixState, transfers: TransferHost) {
         ) { query ->
             // rc06 keeps the result slot composed until the exit animation has finished.
             DisposableEffect(search) {
-                onDispose { search.finishExit(returnFocus = !search.visible && state.page == Page.HOME) }
+                onDispose { search.finishExit(returnFocus = !search.visible && state.onAccounts) }
             }
             val term = query.trim()
             val matches = remember(filtered, term) {
@@ -180,7 +179,7 @@ internal fun AccountsScreen(state: AuthixState, transfers: TransferHost) {
             Box(Modifier.fillMaxSize().windowInsetsPadding(horizontal), Alignment.TopCenter) {
                 CodeList(matches, state, results, padding,
                     modifier = Modifier.overScrollVertical(onOffsetChanged = { resultBounce.floatValue = it }),
-                    active = searching && state.page == Page.HOME,
+                    active = searching && state.onAccounts,
                 ) {
                     if (term.isNotEmpty()) {
                         Text(stringResource(Res.string.account_no_matches), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
@@ -199,9 +198,21 @@ internal fun AccountsScreen(state: AuthixState, transfers: TransferHost) {
 }
 
 @Composable
+internal fun AddAccountButton(focus: ModalFocus, backdrop: LayerBackdrop?, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    GlassFloatingActionButton(
+        onClick = onClick, backdrop = backdrop,
+        modifier = modifier.focusRequester(focus.trigger).onFocusChanged { focused = it.isFocused }
+            .then(if (focused) Modifier.border(2.dp, MiuixTheme.colorScheme.onSurface, CircleShape) else Modifier),
+    ) {
+        Symbol(MiuixIcons.Symbol.Add, stringResource(Res.string.account_add), Modifier.size(26.dp), tint = MiuixTheme.colorScheme.onPrimary)
+    }
+}
+
+@Composable
 private fun AddAccountSheet(focus: ModalFocus, state: AuthixState, host: TransferHost) {
     fun choose(action: () -> Unit) {
-        if (!focus.visible || state.busy || state.page != Page.HOME) return
+        if (!focus.visible || state.busy || !state.onAccounts) return
         focus.dismiss()
         action()
     }
@@ -213,7 +224,7 @@ private fun AddAccountSheet(focus: ModalFocus, state: AuthixState, host: Transfe
         show = focus.visible, title = stringResource(Res.string.account_add), backdrop = scene, progressiveBlur = scene != null,
         scrollOffset = { scroll.value - bounce.floatValue },
         onDismissRequest = focus::dismiss,
-        onDismissFinished = { focus.finishExit(returnFocus = state.page == Page.HOME) },
+        onDismissFinished = { focus.finishExit(returnFocus = state.onAccounts) },
     ) { padding ->
         val bottom = safeInsets().only(WindowInsetsSides.Bottom)
         focus.Panel(Modifier.windowInsetsPadding(bottom), scroll, onOffsetChanged = { bounce.floatValue = it }) {
@@ -289,7 +300,7 @@ private fun CodeList(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         contentPadding = PaddingValues(
             start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 4.dp,
-            bottom = padding.calculateBottomPadding() + if (header != null) 108.dp else 16.dp,
+            bottom = padding.calculateBottomPadding() + if (header != null && LocalHomeInsets.current?.rail != null) 108.dp else 16.dp,
         ),
     ) {
         if (header != null && (state.fileWaiting || state.progress != null || state.error != null)) {

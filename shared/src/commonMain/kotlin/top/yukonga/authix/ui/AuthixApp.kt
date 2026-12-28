@@ -65,7 +65,7 @@ fun AuthixApp(state: AuthixState, device: DeviceUnlock, transfers: TransferHost,
             val page = state.page
             val interactive = state.display == AppDisplay.FOREGROUND
             // Only these pages have safe content to keep behind a system window.
-            if (!interactive && page != Page.HOME && page != Page.SETTINGS &&
+            if (!interactive && page != Page.HOME &&
                 page != Page.BACKUP_START && page != Page.EXPORT_START
             ) {
                 SystemGate(locked = page == Page.LOCKED)
@@ -74,7 +74,7 @@ fun AuthixApp(state: AuthixState, device: DeviceUnlock, transfers: TransferHost,
             // A security boundary discards the previous composition, including recorded layers,
             // popups and any route animating out. No transition can reveal the previous vault.
             key(state.navigation.backStack.first(), state.epoch) {
-                if (interactive && (page == Page.LOCKED || page == Page.SETTINGS)) {
+                if (interactive && (page == Page.LOCKED || state.onSettings)) {
                     LaunchedEffect(device, page, state.protection) { state.checkDevice(device) }
                 }
                 val scene = if (state.blur && isRuntimeShaderSupported()) rememberLayerBackdrop() else null
@@ -121,12 +121,12 @@ private fun Destination(page: Page, state: AuthixState, device: DeviceUnlock, tr
         Page.RESTORE, Page.BACKUP_START, Page.BACKUP_AUTH,
         Page.BACKUP_PASSWORD, Page.BACKUP_DONE -> BackupScreen(page, state, device, transfers)
         Page.EXPORT_START, Page.EXPORT_AUTH, Page.EXPORT_DONE -> AccountExportScreen(page, state, device, transfers)
-        Page.HOME -> AccountsScreen(state, transfers)
+        Page.HOME -> HomePager(state, device, transfers)
         Page.CAMERA -> if (state.page == page) CameraScreen(state, transfers)
         Page.IMPORT -> ImportScreen(state)
         Page.QR_AUTH, Page.QR -> ExportQrScreen(page, state, device, transfers)
         Page.EDIT -> AccountEditor(state)
         Page.REORDER -> ReorderScreen(state)
-        Page.SETTINGS, Page.ENABLE, Page.PASSWORD, Page.REMOVE_LOCK -> SecurityScreen(page, state, device, transfers)
+        Page.ENABLE, Page.PASSWORD, Page.REMOVE_LOCK -> SecurityScreen(page, state, device)
     }
 }

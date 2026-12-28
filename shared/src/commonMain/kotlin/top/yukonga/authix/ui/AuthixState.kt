@@ -54,8 +54,10 @@ import kotlin.time.Clock
 // A system dialog may leave the activity on screen, but it never grants foreground access.
 internal enum class AppDisplay { FOREGROUND, SYSTEM_OVERLAY, HIDDEN }
 
+internal enum class HomeTab { ACCOUNTS, SETTINGS }
+
 internal enum class Page : NavKey {
-    LOADING, CREATE, LOCKED, HOME, EDIT, REORDER, SETTINGS, ENABLE, PASSWORD,
+    LOADING, CREATE, LOCKED, HOME, EDIT, REORDER, ENABLE, PASSWORD,
     CAMERA, IMPORT, QR_AUTH, QR,
     RESTORE, RESTORE_SETUP, LOCK_SETUP, REMOVE_LOCK,
     BACKUP_START, BACKUP_AUTH, BACKUP_PASSWORD, BACKUP_DONE,
@@ -74,6 +76,10 @@ class AuthixState(
     // The ViewModel owns this in-memory stack. Never restore an unlocked route from a Bundle.
     internal val navigation = NavController(navBackStackOf(Page.LOADING))
     internal val page: Page get() = navigation.backStack.last() as Page
+    internal var tab by mutableStateOf(HomeTab.ACCOUNTS)
+        private set
+    internal val onAccounts get() = page == Page.HOME && tab == HomeTab.ACCOUNTS
+    internal val onSettings get() = page == Page.HOME && tab == HomeTab.SETTINGS
     internal var blur by mutableStateOf(prefs.blur)
         private set
     internal var smoothCorners by mutableStateOf(prefs.smoothCorners)
@@ -136,6 +142,12 @@ class AuthixState(
             protection == Protection.AUTOMATIC && visible -> open(automatic)
             else -> go(Page.LOCKED)
         }
+    }
+
+    internal fun selectTab(next: HomeTab) {
+        if (page != Page.HOME || tab == next) return
+        tab = next
+        error = null
     }
 
     internal fun go(next: Page) {
@@ -259,6 +271,7 @@ class AuthixState(
         accounts = emptyList()
         discardDraft()
         selectedGroup = null
+        tab = HomeTab.ACCOUNTS
         order = emptyList()
         conflicts = emptySet()
         discardFile()
@@ -352,7 +365,7 @@ class AuthixState(
             Page.LOCK_SETUP -> {
                 store.changeLock(automatic, access)
                 protection = access.protection
-                go(Page.SETTINGS)
+                go(Page.HOME)
             }
             else -> return@perform
         }
@@ -380,7 +393,7 @@ class AuthixState(
     }
 
     internal fun edit(id: String?) {
-        if (busy || page != Page.HOME) return
+        if (busy || !onAccounts) return
         val original = if (id == null) null else accounts.firstOrNull { it.id == id } ?: return
         draft = AccountDraft(original)
         go(Page.EDIT)
@@ -408,17 +421,18 @@ class AuthixState(
         val retained = next.toHashSet()
         accounts.forEach { if (it !in retained) it.clear() }
         accounts = next
+        tab = HomeTab.ACCOUNTS
         if (selectedGroup != null && next.none { it.group == selectedGroup }) selectedGroup = null
         go(Page.HOME)
     }
 
     internal fun copy(account: Account) = perform {
         val code = withContext(Dispatchers.Default) { account.currentCode { Clock.System.now().toEpochMilliseconds() } }
-        if (visible && page == Page.HOME && account in accounts) clipboard.copy(code)
+        if (visible && onAccounts && account in accounts) clipboard.copy(code)
     }
 
     fun permission(request: Long, granted: Boolean) {
-        if (request != generation || page != Page.HOME) return
+        if (request != generation || !onAccounts) return
         if (granted) go(Page.CAMERA) else error = Res.string.camera_permission
     }
 
@@ -454,8 +468,8 @@ class AuthixState(
         val expected = if (lockedWhileChoosing) {
             page == Page.LOCKED || page == Page.LOADING || page == Page.CREATE
         } else when (file) {
-            is ImageInput -> page == Page.HOME
-            is AccountInput, is BackupInput -> page == Page.CREATE || page == Page.HOME || page == Page.SETTINGS
+            is ImageInput -> onAccounts
+            is AccountInput, is BackupInput -> page == Page.CREATE || page == Page.HOME
             is AccountOutput -> page == Page.EXPORT_START
             is BackupOutput -> page == Page.BACKUP_START
         }
@@ -476,7 +490,7 @@ class AuthixState(
         when (val file = document) {
             is ImageInput -> {
                 document = null
-                if (page == Page.HOME) perform { acceptCode(file.read()) }
+                if (onAccounts) perform { acceptCode(file.read()) }
             }
             is AccountInput -> {
                 document = null
@@ -689,7 +703,7 @@ class AuthixState(
         } else store.enableDevice(password, device)
         binding = DeviceBinding.READY
         protection = Protection.COMBINED
-        go(Page.SETTINGS)
+        go(Page.HOME)
     }
 
     internal fun disable(device: DeviceUnlock) = perform {
@@ -704,7 +718,7 @@ class AuthixState(
             store.addPassword(device, new)
             protection = Protection.COMBINED
         } else store.changePassword(old, new)
-        go(Page.SETTINGS)
+        go(Page.HOME)
     }
 
     internal fun removeLock(current: VaultAccess, device: DeviceUnlock) = perform {
@@ -712,7 +726,7 @@ class AuthixState(
         store.changeLock(current, automatic)
         binding = null
         protection = Protection.AUTOMATIC
-        go(Page.SETTINGS)
+        go(Page.HOME)
         if (hadDevice) device.removeKey()
     }
 }

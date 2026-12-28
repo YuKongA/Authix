@@ -6,6 +6,8 @@
     <string name="retry">重试</string>
     <string name="working">处理中…</string>
     <string name="settings">设置</string>
+    <string name="expand_rail">展开侧栏</string>
+    <string name="collapse_rail">收起侧栏</string>
     <string name="scan_qr">扫描二维码</string>
     <string name="group_name">分组：%1$s</string>
     <string name="import_backup">导入备份</string>

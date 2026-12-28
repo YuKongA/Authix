@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
@@ -40,6 +41,18 @@ internal fun BarAction(symbol: VariableSymbol, label: String, modifier: Modifier
 @Composable
 internal fun safeInsets() = WindowInsets.systemBars.union(WindowInsets.displayCutout).union(WindowInsets.captionBar)
 
+internal fun useNavigationRail(width: Dp, height: Dp, usableWidth: Dp) =
+    usableWidth >= 600.dp && (width >= 840.dp || height < width * 1.2f)
+
+@Composable
+internal fun isWideLayout(): Boolean {
+    val direction = LocalLayoutDirection.current
+    val window = LocalWindowInfo.current.containerDpSize
+    val margins = safeInsets().asPaddingValues()
+    return useNavigationRail(window.width, window.height,
+        window.width - margins.calculateLeftPadding(direction) - margins.calculateRightPadding(direction))
+}
+
 // Keep the spring outside the bar connection: only real scrolling may collapse the title.
 @Composable
 internal fun Modifier.pageScroll(behavior: ScrollBehavior): Modifier {
@@ -63,24 +76,25 @@ internal fun GlassPage(
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val safe = safeInsets()
-    val horizontal = safe.only(WindowInsetsSides.Horizontal)
+    val home = LocalHomeInsets.current
+    val rail = home?.rail
+    val horizontal = (if (rail == null) safe else safe.add(home)).only(WindowInsetsSides.Horizontal)
     val direction = LocalLayoutDirection.current
-    val window = LocalWindowInfo.current.containerDpSize
-    val margins = horizontal.asPaddingValues()
-    val usableWidth = window.width - margins.calculateLeftPadding(direction) - margins.calculateRightPadding(direction)
-    val wide = usableWidth >= 600.dp && (window.width >= 840.dp || window.height < window.width * 1.2f)
+    val wide = if (home == null) isWideLayout() else rail != null
     val surface = MiuixTheme.colorScheme.surface
     // The bar and FAB sample just the body. The root scene separately includes these controls.
     val body = if (LocalPageBackdrop.current != null) rememberLayerBackdrop(backgroundColor = surface) else null
     Scaffold(
         modifier = modifier,
         containerColor = Color.Transparent,
-        contentWindowInsets = safe.only(WindowInsetsSides.Vertical),
+        contentWindowInsets = (if (home == null) safe else safe.union(home)).only(WindowInsetsSides.Vertical),
         topBar = {
             GlassTopAppBar(
                 title = title,
                 modifier = barModifier,
                 expandable = !wide,
+                titleAlpha = { rail?.progress ?: 1f },
+                centerObstructionStart = if (rail != null && !rail.expanded && rail.collapsedWidth > 0.dp) rail.collapsedStart else Dp.Unspecified,
                 scrollBehavior = scroll,
                 isContentScrolled = scrolled,
                 backdrop = body,
