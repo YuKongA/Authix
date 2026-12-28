@@ -41,6 +41,6 @@ internal class AndroidPreferences(context: Context) : Preferences {
         set(value) { values.edit { putBoolean("autoPrompt", value) } }
 
     override var lockDelay: Long
-        get() = values.getLong("delay", 30_000L)
+        get() = values.getLong("delay", 0L)
         set(value) { values.edit { putLong("delay", value) } }
 }
