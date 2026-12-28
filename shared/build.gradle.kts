@@ -25,6 +25,7 @@ kotlin {
             implementation(libs.miuix.glass)
             implementation(libs.miuix.nav)
             implementation(libs.navigationevent)
+            implementation(libs.reorderable)
             implementation(libs.miuix.preference)
             implementation(libs.miuix.icons)
             implementation(libs.coroutines.core)

@@ -68,7 +68,8 @@ internal fun AccountsScreen(state: AuthixState, transfers: TransferHost) {
     val selected = if (group == null) 0 else groups.indexOf(group) + 1
     val filtered = remember(accounts, group) { if (group == null) accounts else accounts.filter { it.group == group } }
     val scroll = MiuixScrollBehavior()
-    val list = rememberLazyListState()
+    // Don't follow the old first account down the list after a reorder.
+    val list = key(filtered.firstOrNull()?.id) { rememberLazyListState() }
     val blur = LocalPageBackdrop.current != null
     val searchAlpha = rememberGlassSearchBarAlpha(searching)
     val safe = safeInsets()

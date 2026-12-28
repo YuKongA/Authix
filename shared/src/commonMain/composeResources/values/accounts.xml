@@ -36,11 +36,11 @@
     <string name="account_delete_confirm">Delete</string>
 
     <string name="account_reorder">Reorder accounts</string>
-    <string name="account_reorder_hint">Drag the handles or use the arrows to move accounts.</string>
+    <string name="account_reorder_hint">Drag a handle or use the arrows. Save to apply the new order.</string>
     <string name="account_service_and_name">%1$s · %2$s</string>
-    <string name="account_move_up">Move up</string>
-    <string name="account_move_down">Move down</string>
-    <string name="account_drag">Drag to reorder</string>
+    <string name="account_move_up">Move %1$s up</string>
+    <string name="account_move_down">Move %1$s down</string>
+    <string name="account_drag">Drag to reorder %1$s</string>
     <string name="account_save_order">Save order</string>
 
     <plurals name="account_seconds_left">
