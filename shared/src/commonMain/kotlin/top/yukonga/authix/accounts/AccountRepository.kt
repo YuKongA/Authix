@@ -6,7 +6,9 @@ import top.yukonga.authix.crypto.Algorithm
 import top.yukonga.authix.otp.Otp
 import top.yukonga.authix.vault.VaultStore
 
-class InvalidAccounts : Exception()
+class InvalidAccounts(val reason: Reason = Reason.FORMAT) : Exception() {
+    enum class Reason { FORMAT, COUNT, SIZE }
+}
 
 /** Ordered v1 records. No string representation of a secret is needed, even during backup. */
 object AccountCodec {
@@ -14,14 +16,14 @@ object AccountCodec {
     const val MAX_COUNT = 4096
 
     fun encode(accounts: List<Account>): ByteArray {
-        if (accounts.size > MAX_COUNT) throw InvalidAccounts()
+        if (accounts.size > MAX_COUNT) throw InvalidAccounts(InvalidAccounts.Reason.COUNT)
         // Pre-encode labels once, then write the secret directly into the final buffer.
         val labels = accounts.map { listOf(it.otp.issuer, it.otp.name, it.group).map(String::encodeToByteArray) }
         var size = 8
         accounts.forEachIndexed { index, account ->
             size += 16 + 3 * 4 + 4 + account.otp.secret.size + 3 * 4 + labels[index].sumOf { it.size }
         }
-        if (size > MAX_BYTES) throw InvalidAccounts()
+        if (size > MAX_BYTES) throw InvalidAccounts(InvalidAccounts.Reason.SIZE)
         val bytes = ByteArray(size)
         var offset = 0
         fun number(value: Int) {

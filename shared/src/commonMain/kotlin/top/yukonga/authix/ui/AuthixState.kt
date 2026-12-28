@@ -11,6 +11,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.authix.accounts.Account
+import top.yukonga.authix.accounts.AccountCodec
 import top.yukonga.authix.accounts.AccountRepository
 import top.yukonga.authix.accounts.InvalidAccounts
 import top.yukonga.authix.accounts.currentCode
@@ -187,8 +188,12 @@ class AuthixState(
                 throw cancelled
             } catch (failure: TransferFailure) {
                 error = failure.description
-            } catch (_: InvalidAccounts) {
-                error = "账户数据无效或超出容量，未更改保险库。"
+            } catch (failure: InvalidAccounts) {
+                error = when (failure.reason) {
+                    InvalidAccounts.Reason.COUNT -> "保险库最多保存 ${AccountCodec.MAX_COUNT} 个账户。请减少导入数量或先整理已有账户。"
+                    InvalidAccounts.Reason.SIZE -> "账户数据超过保险库容量。请减少导入数量或缩短账户信息后重试。"
+                    InvalidAccounts.Reason.FORMAT -> "账户数据格式无效。请检查数据来源，或在新设备上从有效的加密备份还原。"
+                }
             } catch (failure: DeviceFailure) {
                 error = failure.problem.description
             } catch (failure: VaultException) {

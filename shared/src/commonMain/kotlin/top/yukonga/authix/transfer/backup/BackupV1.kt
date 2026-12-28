@@ -93,15 +93,20 @@ object BackupV1 {
     private fun encodeAccounts(accounts: List<Account>): ByteArray {
         // AccountCodec writes IDs as 16 raw bytes and rejects duplicates on read.
         // Don't produce a backup that cannot round-trip those IDs.
+        if (accounts.size > AccountCodec.MAX_COUNT) {
+            throw TransferFailure("备份最多包含 ${AccountCodec.MAX_COUNT} 个账户，请减少账户数量后重试。")
+        }
         val ids = mutableSetOf<String>()
-        if (accounts.size > AccountCodec.MAX_COUNT || accounts.any { account ->
-                val id = account.id
-                id.length != 32 || id.any { it !in '0'..'9' && it !in 'a'..'f' } || !ids.add(id)
-            }) throw TransferFailure("账户数量过多或标识无效，无法备份。")
+        for (account in accounts) {
+            val id = account.id
+            if (id.length != 32 || id.any { it !in '0'..'9' && it !in 'a'..'f' } || !ids.add(id)) {
+                throw TransferFailure("账户标识重复或格式无效。请检查来源，或逐个迁出账户。")
+            }
+        }
         return try {
             AccountCodec.encode(accounts)
         } catch (_: InvalidAccounts) {
-            throw TransferFailure("账户数据超出备份容量。")
+            throw TransferFailure("账户数据超出备份容量，请减少账户数量或缩短账户信息后重试。")
         }
     }
 

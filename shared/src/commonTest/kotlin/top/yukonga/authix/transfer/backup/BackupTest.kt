@@ -4,6 +4,7 @@ import kotlinx.coroutines.test.runTest
 import top.yukonga.authix.accounts.Account
 import top.yukonga.authix.accounts.AccountCodec
 import top.yukonga.authix.accounts.AccountRepository
+import top.yukonga.authix.accounts.InvalidAccounts
 import top.yukonga.authix.crypto.Algorithm
 import top.yukonga.authix.crypto.Crypto
 import top.yukonga.authix.otp.Otp
@@ -110,9 +111,12 @@ class BackupTest {
         val oversized = file.copyOf(file.size + 1).apply { this[15]++ }
         rejected(invalid) { BackupV1.decode(oversized, password) }
         records[0] = Account(otp(461), id = records[0].id)
-        rejected("账户数据超出备份容量。") { BackupV1.encode(records, password) }
-        val invalidRecords = "账户数量过多或标识无效，无法备份。"
-        rejected(invalidRecords) { BackupV1.encode(records + accounts.first(), password) }
+        assertEquals(InvalidAccounts.Reason.SIZE, assertFailsWith<InvalidAccounts> { AccountCodec.encode(records) }.reason)
+        assertEquals(InvalidAccounts.Reason.COUNT, assertFailsWith<InvalidAccounts> { AccountCodec.encode(records + accounts.first()) }.reason)
+        assertEquals(InvalidAccounts.Reason.FORMAT, assertFailsWith<InvalidAccounts> { AccountCodec.decode(byteArrayOf(1)) }.reason)
+        rejected("账户数据超出备份容量，请减少账户数量或缩短账户信息后重试。") { BackupV1.encode(records, password) }
+        rejected("备份最多包含 4096 个账户，请减少账户数量后重试。") { BackupV1.encode(records + accounts.first(), password) }
+        val invalidRecords = "账户标识重复或格式无效。请检查来源，或逐个迁出账户。"
         rejected(invalidRecords) { BackupV1.encode(accounts + accounts.first(), password) }
         rejected(invalidRecords) { BackupV1.encode(listOf(Account(full, id = "broken")), password) }
     }
