@@ -1,0 +1,52 @@
+<resources>
+    <string name="account_title">验证器</string>
+    <string name="account_all">全部</string>
+    <string name="account_search">搜索</string>
+    <string name="account_search_hint">搜索服务或账户</string>
+    <string name="account_no_matches">没有匹配的账户</string>
+    <string name="account_clear_filters">清除筛选</string>
+    <string name="account_empty">还没有账户</string>
+    <string name="account_empty_hint">点按加号添加首个账户。</string>
+    <string name="account_copy">复制验证码</string>
+    <string name="account_manage">管理账户</string>
+    <string name="account_add">添加账户</string>
+    <string name="account_scan_hint">支持从 Google Authenticator 批量导入</string>
+    <string name="account_scan_image">从图片识别二维码</string>
+    <string name="account_manual">手动输入</string>
+    <string name="account_migration_progress">Google Authenticator · 已添加 %1$d／%2$d 个二维码</string>
+    <string name="account_migration_hint">请扫完同一批次的所有二维码。锁定应用会清除迁移进度。</string>
+    <string name="account_choose_image">选择图片</string>
+    <string name="account_cancel_transfer">取消迁移</string>
+
+    <string name="account_manual_title">手动添加账户</string>
+    <string name="account_service">服务名称（可选）</string>
+    <string name="account_name">账户名称</string>
+    <string name="account_key">密钥（Base32）</string>
+    <string name="account_new_key">新密钥（留空保留原密钥）</string>
+    <string name="account_group">分组（可选）</string>
+    <string name="account_code_settings">验证码设置</string>
+    <string name="account_algorithm">算法</string>
+    <string name="account_code_length">验证码位数</string>
+    <string name="account_digits">%1$d 位</string>
+    <string name="account_period">刷新周期（秒）</string>
+    <string name="account_transfer_qr">显示迁移二维码</string>
+    <string name="account_delete">删除账户</string>
+    <string name="account_delete_title">删除此账户？</string>
+    <string name="account_delete_warning">删除后将不再生成此账户的验证码。请先确认有可用的备份或恢复码。</string>
+    <string name="account_delete_confirm">删除</string>
+
+    <string name="account_reorder">账户排序</string>
+    <string name="account_reorder_hint">拖动手柄或点按上下箭头，调整账户顺序。</string>
+    <string name="account_service_and_name">%1$s · %2$s</string>
+    <string name="account_move_up">上移</string>
+    <string name="account_move_down">下移</string>
+    <string name="account_drag">拖动排序</string>
+    <string name="account_save_order">保存顺序</string>
+
+    <plurals name="account_seconds_left">
+        <item quantity="other">剩余 %1$d 秒</item>
+    </plurals>
+    <string name="account_minutes_left">剩余 %1$d 分 %2$d 秒</string>
+    <string name="account_hours_left">剩余 %1$d 小时 %2$d 分 %3$d 秒</string>
+    <string name="account_days_left">剩余 %1$d 天 %2$d 小时 %3$d 分 %4$d 秒</string>
+</resources>

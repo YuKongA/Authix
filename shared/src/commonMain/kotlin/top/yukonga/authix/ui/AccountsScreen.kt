@@ -30,10 +30,13 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
 import top.yukonga.authix.accounts.Account
 import top.yukonga.authix.otp.Otp
 import top.yukonga.authix.otp.codeAt
 import top.yukonga.authix.otp.remainingSeconds
+import top.yukonga.authix.resources.*
 import top.yukonga.authix.transfer.TransferHost
 import top.yukonga.authix.ui.transfer.ResumeFile
 import top.yukonga.miuix.kmp.basic.*
@@ -55,9 +58,6 @@ internal fun AccountsScreen(state: AuthixState, transfers: TransferHost) {
     val searching = search.visible
     val accounts = state.accounts
     val groups = remember(accounts) { accounts.map { it.group }.filter { it.isNotEmpty() }.distinct() }
-    val labels = remember(groups) {
-        listOf("全部") + if ("全部" in groups) groups.map { "分组：$it" } else groups
-    }
     val group = state.selectedGroup
     val selected = if (group == null) 0 else groups.indexOf(group) + 1
     val filtered = remember(accounts, group) { if (group == null) accounts else accounts.filter { it.group == group } }
@@ -90,6 +90,14 @@ internal fun AccountsScreen(state: AuthixState, transfers: TransferHost) {
         },
         tabs = { bars ->
             if (groups.isNotEmpty()) {
+                val all = stringResource(Res.string.account_all)
+                // Prefix every user group on collision, including groups already named “Group: All”.
+                val labels = if (all in groups) {
+                    buildList(groups.size + 1) {
+                        add(all)
+                        for (name in groups) add(stringResource(Res.string.group_name, name))
+                    }
+                } else remember(groups, all) { listOf(all) + groups }
                 // GlassScrollableTabRow owns its horizontalScroll and has no effect parameter.
                 CompositionLocalProvider(LocalOverscrollFactory provides null) {
                     GlassScrollableTabRow(
@@ -128,7 +136,7 @@ internal fun AccountsScreen(state: AuthixState, transfers: TransferHost) {
         GlassSearchOverlay(
             expanded = searching,
             onDismissRequest = search::dismiss,
-            label = "搜索服务或账户", topInsets = top, horizontalInsetsModifier = Modifier.windowInsetsPadding(horizontal),
+            label = stringResource(Res.string.account_search_hint), topInsets = top, horizontalInsetsModifier = Modifier.windowInsetsPadding(horizontal),
             blurEnabled = blur,
             scrollOffset = {
                 when {
@@ -211,13 +219,13 @@ private fun SheetIcon(icon: VariableSymbol) {
 private fun MigrationProgress(state: AuthixState, transfers: TransferHost) {
     val batch = state.progress ?: return
     Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
-        Text("Google Authenticator · ${batch.received}/${batch.total}", fontWeight = FontWeight.Medium)
-        Hint("继续添加同一批次的二维码。全部收齐后才可导入，锁定会清除本次进度。")
+        Text(stringResource(Res.string.account_migration_progress, batch.received, batch.total), fontWeight = FontWeight.Medium)
+        Hint(stringResource(Res.string.account_migration_hint))
         Row(Modifier.padding(top = 10.dp).overScrollHorizontal()
             .horizontalScroll(rememberScrollState(), overscrollEffect = null), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton("扫码", transfers::requestCamera, colors = ButtonDefaults.textButtonColorsPrimary())
-            TextButton("选图片", transfers::chooseImage)
-            TextButton("取消迁移", state::cancelBatch)
+            TextButton(stringResource(Res.string.scan_qr), transfers::requestCamera, colors = ButtonDefaults.textButtonColorsPrimary())
+            TextButton(stringResource(Res.string.account_choose_image), transfers::chooseImage)
+            TextButton(stringResource(Res.string.account_cancel_transfer), state::cancelBatch)
         }
     }
 }
@@ -265,8 +273,8 @@ private fun CodeList(
                     Text("还没有账户", style = MiuixTheme.textStyles.subtitle, fontWeight = FontWeight.Medium)
                     Hint("点右下角的加号，添加第一个验证码。")
                 } else {
-                    Hint("没有匹配的账户")
-                    TextButton("清除筛选", onClear)
+                    Hint(stringResource(Res.string.account_no_matches))
+                    TextButton(stringResource(Res.string.account_clear_filters), onClear)
                 }
             }
         }
@@ -285,14 +293,15 @@ private fun CodeList(
                         Symbol(MiuixIcons.Symbol.More, "管理账户", Modifier.size(24.dp), tint = MiuixTheme.colorScheme.onSurface)
                     }
                 }
-                CodeLine(otp, tick.value)
+                CodeLine(otp, tick)
             }
         }
     }
 }
 
 @Composable
-private fun CodeLine(otp: Otp, now: Long) {
+private fun CodeLine(otp: Otp, tick: State<Long>) {
+    val now = tick.value
     val window = now / 1000 / otp.period
     var code by remember(otp, window) { mutableStateOf("") }
     LaunchedEffect(otp, window) {
@@ -301,13 +310,14 @@ private fun CodeLine(otp: Otp, now: Long) {
     val left = otp.remainingSeconds(now)
     val color = if (left <= 5) MiuixTheme.colorScheme.error else MiuixTheme.colorScheme.primary
     val compact = otp.period <= 99
+    val remaining = remainingLabel(left, compact)
     val timerStyle = MiuixTheme.textStyles.footnote1.copy(fontFeatureSettings = "tnum")
     Row(Modifier.fillMaxWidth().heightIn(min = 54.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(code, Modifier.weight(1f), color = color, maxLines = 1, letterSpacing = 1.8.sp,
             fontWeight = FontWeight.SemiBold, style = MiuixTheme.textStyles.title1.copy(fontFeatureSettings = "tnum"),
             autoSize = TextAutoSize.StepBased(14.sp, 34.sp))
         Box(Modifier.size(48.dp).clearAndSetSemantics {
-            if (compact) contentDescription = "剩余 $left 秒"
+            if (compact) contentDescription = remaining
         }, Alignment.Center) {
             Canvas(Modifier.size(36.dp)) {
                 val stroke = Stroke(3.dp.toPx(), cap = StrokeCap.Round)
@@ -318,13 +328,25 @@ private fun CodeLine(otp: Otp, now: Long) {
                 autoSize = TextAutoSize.StepBased(12.sp, 13.sp))
         }
     }
-    if (!compact) Text(remainingLabel(left), color = color, style = timerStyle)
+    if (!compact) Text(remaining, color = color, style = timerStyle)
 }
 
-internal fun remainingLabel(seconds: Int): String = buildString {
-    append("剩余 ")
-    if (seconds >= 86400) append("${seconds / 86400} 天 ")
-    if (seconds >= 3600) append("${seconds / 3600 % 24} 小时 ")
-    if (seconds >= 60) append("${seconds / 60 % 60} 分 ")
-    append("${seconds % 60} 秒")
+internal data class RemainingTime(val days: Int?, val hours: Int?, val minutes: Int?, val seconds: Int)
+
+internal fun remainingTime(seconds: Int) = RemainingTime(
+    days = if (seconds >= 86400) seconds / 86400 else null,
+    hours = if (seconds >= 3600) seconds / 3600 % 24 else null,
+    minutes = if (seconds >= 60) seconds / 60 % 60 else null,
+    seconds = seconds % 60,
+)
+
+@Composable
+private fun remainingLabel(seconds: Int, compact: Boolean): String {
+    val time = if (compact) null else remainingTime(seconds)
+    return when {
+        time?.minutes == null -> pluralStringResource(Res.plurals.account_seconds_left, seconds, seconds)
+        time.hours == null -> stringResource(Res.string.account_minutes_left, time.minutes, time.seconds)
+        time.days == null -> stringResource(Res.string.account_hours_left, time.hours, time.minutes, time.seconds)
+        else -> stringResource(Res.string.account_days_left, time.days, time.hours, time.minutes, time.seconds)
+    }
 }

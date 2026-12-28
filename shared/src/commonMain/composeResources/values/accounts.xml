@@ -1,0 +1,53 @@
+<resources>
+    <string name="account_title">Authenticator</string>
+    <string name="account_all">All</string>
+    <string name="account_search">Search</string>
+    <string name="account_search_hint">Search by service or account</string>
+    <string name="account_no_matches">No matching accounts</string>
+    <string name="account_clear_filters">Clear filters</string>
+    <string name="account_empty">No accounts yet</string>
+    <string name="account_empty_hint">Tap + to add your first account.</string>
+    <string name="account_copy">Copy code</string>
+    <string name="account_manage">Manage account</string>
+    <string name="account_add">Add account</string>
+    <string name="account_scan_hint">Also supports Google Authenticator transfers.</string>
+    <string name="account_scan_image">Scan from image</string>
+    <string name="account_manual">Enter manually</string>
+    <string name="account_migration_progress">Google Authenticator · %1$d of %2$d QR codes</string>
+    <string name="account_migration_hint">Scan all codes in this batch. Locking Authix clears your progress.</string>
+    <string name="account_choose_image">Choose image</string>
+    <string name="account_cancel_transfer">Cancel transfer</string>
+
+    <string name="account_manual_title">Add account manually</string>
+    <string name="account_service">Service (optional)</string>
+    <string name="account_name">Account name</string>
+    <string name="account_key">Key (Base32)</string>
+    <string name="account_new_key">New key (leave blank to keep the current key)</string>
+    <string name="account_group">Group (optional)</string>
+    <string name="account_code_settings">Code settings</string>
+    <string name="account_algorithm">Algorithm</string>
+    <string name="account_code_length">Code length</string>
+    <string name="account_digits">%1$d digits</string>
+    <string name="account_period">Refresh interval (seconds)</string>
+    <string name="account_transfer_qr">Show transfer QR code</string>
+    <string name="account_delete">Delete account</string>
+    <string name="account_delete_title">Delete this account?</string>
+    <string name="account_delete_warning">You’ll stop getting codes here. First, check that you have a backup or recovery codes.</string>
+    <string name="account_delete_confirm">Delete</string>
+
+    <string name="account_reorder">Reorder accounts</string>
+    <string name="account_reorder_hint">Drag the handles or use the arrows to move accounts.</string>
+    <string name="account_service_and_name">%1$s · %2$s</string>
+    <string name="account_move_up">Move up</string>
+    <string name="account_move_down">Move down</string>
+    <string name="account_drag">Drag to reorder</string>
+    <string name="account_save_order">Save order</string>
+
+    <plurals name="account_seconds_left">
+        <item quantity="one">%1$d second left</item>
+        <item quantity="other">%1$d seconds left</item>
+    </plurals>
+    <string name="account_minutes_left">%1$d min %2$d s left</string>
+    <string name="account_hours_left">%1$d h %2$d min %3$d s left</string>
+    <string name="account_days_left">%1$d d %2$d h %3$d min %4$d s left</string>
+</resources>

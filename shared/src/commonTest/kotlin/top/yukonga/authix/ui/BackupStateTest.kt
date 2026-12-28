@@ -188,10 +188,10 @@ class BackupStateTest {
     }
 
     @Test fun extendedCountdownUsesWholeUnitsIncludingTheLastSecond() {
-        assertEquals("剩余 1 分 40 秒", remainingLabel(100))
-        assertEquals("剩余 1 小时 0 分 0 秒", remainingLabel(3600))
-        assertEquals("剩余 1 天 2 小时 3 分 4 秒", remainingLabel(93784))
-        assertEquals("剩余 1 秒", remainingLabel(1))
+        assertEquals(RemainingTime(null, null, 1, 40), remainingTime(100))
+        assertEquals(RemainingTime(null, 1, 0, 0), remainingTime(3600))
+        assertEquals(RemainingTime(1, 2, 3, 4), remainingTime(93784))
+        assertEquals(RemainingTime(null, null, null, 1), remainingTime(1))
     }
 
     @Test fun freshRestoreCanSkipTheAppLockAndReopenWithoutPassword() = runTest {
