@@ -28,6 +28,7 @@ dependencies {
     implementation(libs.camera.view)
     implementation(libs.zxing)
     androidTestImplementation(libs.resources)
+    androidTestImplementation(libs.foundation)
     androidTestImplementation(libs.compose.test)
     debugImplementation(libs.compose.test.manifest)
     androidTestImplementation(libs.androidx.junit)

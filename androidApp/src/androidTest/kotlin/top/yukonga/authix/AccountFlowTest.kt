@@ -1,10 +1,17 @@
 package top.yukonga.authix
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.*
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import top.yukonga.authix.qr.QrImages
@@ -13,10 +20,9 @@ import top.yukonga.authix.security.AndroidPreferences
 import top.yukonga.authix.security.DeviceBinding
 import top.yukonga.authix.security.DeviceUnlock
 import top.yukonga.authix.storage.AtomicVaultFile
-import top.yukonga.authix.ui.AuthixApp
 import top.yukonga.authix.transfer.TransferHost
 import top.yukonga.authix.transfer.plain.AccountFormat
-import androidx.compose.runtime.Composable
+import top.yukonga.authix.ui.AuthixApp
 import top.yukonga.authix.ui.AuthixState
 import top.yukonga.authix.ui.Preferences
 import top.yukonga.authix.vault.VaultStore
@@ -25,11 +31,15 @@ import java.nio.file.Files
 class AccountFlowTest {
     @get:Rule val compose = createComposeRule()
 
-    @Test fun createEditCopyAndLock() {
+    private var copied = ""
+
+    private fun awaitText(label: String) = compose.waitUntil(12_000) { compose.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
+    private fun enter(label: String, text: String) = compose.onNode(hasContentDescription(label) and hasSetTextAction()).performTextInput(text)
+
+    private fun withApp(modifier: Modifier = Modifier, test: (AuthixState) -> Unit) {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         val dir = Files.createTempDirectory(ctx.noBackupFilesDir.toPath(), "account-ui").toFile()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-        var copied = ""
         val device = object : DeviceUnlock {
             override val available = false
             override suspend fun bindingStatus() = DeviceBinding.UNAVAILABLE
@@ -40,10 +50,9 @@ class AccountFlowTest {
         val prefs = object : Preferences by AndroidPreferences(ctx) {
             override var lockDelay = 30_000L
             override var autoPrompt = true
+            override var crossAxisInterception = true
         }
         val state = AuthixState(scope, VaultStore(AtomicVaultFile(dir)), { 0L }, prefs, device) { copied = it }
-        fun awaitText(label: String) = compose.waitUntil(12_000) { compose.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
-        fun enter(label: String, text: String) = compose.onNode(hasContentDescription(label) and hasSetTextAction()).performTextInput(text)
         try {
             val transfers = object : TransferHost {
                 override fun openBackup(): Unit = error("Unexpected backup picker")
@@ -55,118 +64,203 @@ class AccountFlowTest {
                 override suspend fun encode(value: String) = QrImages.encode(value)
                 @Composable override fun Camera() { error("Unexpected camera") }
             }
-            compose.setContent { AuthixApp(state, device, transfers, inMultiWindow = false) }
+            compose.setContent { Box(modifier) { AuthixApp(state, device, transfers, inMultiWindow = false) } }
             compose.runOnIdle { state.start(); state.resume() }
             awaitText(label(Res.string.create_vault))
-            compose.onNodeWithText(label(Res.string.skip_lock)).performScrollTo().performClick()
-            compose.onNodeWithText(label(Res.string.cancel)).performClick()
-            enter(label(Res.string.password_create), "SampleTestPassword")
-            enter(label(Res.string.password_confirm), "SampleTestPassword")
-            compose.onNodeWithText(label(Res.string.create_vault)).performClick()
-            awaitText(label(Res.string.account_empty))
-            compose.onNodeWithContentDescription(label(Res.string.account_add)).performClick()
-            compose.onNodeWithText(label(Res.string.account_manual)).performClick()
-            enter(label(Res.string.account_name), "AccountTest")
-            compose.onNodeWithText(label(Res.string.save)).performScrollTo().performClick()
-            val keyError = compose.onNodeWithText(label(Res.string.validation_key_required))
-            keyError.assertIsDisplayed()
-            enter(label(Res.string.account_key), "JBSWY3DPEHPK3PXP")
-            keyError.assertDoesNotExist()
-            compose.runOnIdle { state.hide() }
-            compose.onNodeWithText("AccountTest").assertDoesNotExist()
-            compose.runOnIdle { state.resume() }
-            awaitText("AccountTest")
-            compose.onNodeWithText(label(Res.string.save)).performScrollTo().performClick()
-            awaitText("AccountTest")
-            compose.onNodeWithText("AccountTest").performClick()
-            compose.waitUntil(5_000) { copied.isNotEmpty() }
-            assertEquals(6, copied.length)
-            // A live task preview can take focus before the activity receives onPause.
-            compose.runOnIdle { state.windowFocusChanged(focused = false, systemUi = false) }
-            compose.onNodeWithText("AccountTest", useUnmergedTree = true).assertDoesNotExist()
-            compose.onNodeWithContentDescription(label(Res.string.settings), useUnmergedTree = true).assertDoesNotExist()
-            compose.runOnIdle { state.windowFocusChanged(focused = true, systemUi = false) }
-            awaitText("AccountTest")
-            // Inspect descendants even when the system overlay owns accessibility focus.
-            compose.runOnIdle { state.hide(systemUi = true) }
-            compose.onNodeWithContentDescription(label(Res.string.settings), useUnmergedTree = true).assertIsDisplayed()
-            compose.onNodeWithText("AccountTest", useUnmergedTree = true).assertDoesNotExist()
-            compose.onNodeWithContentDescription(label(Res.string.account_manage), useUnmergedTree = true).assertDoesNotExist()
-            compose.runOnIdle { state.resume() }
-            awaitText("AccountTest")
-            compose.onNodeWithContentDescription(label(Res.string.account_manage)).performClick()
-            compose.onNodeWithText(label(Res.string.account_transfer_qr)).performScrollTo().performClick()
-            awaitText(label(Res.string.transfer_show_qr))
-            enter(label(Res.string.password_label), "SampleTestPassword")
-            compose.onNodeWithText(label(Res.string.transfer_show_qr)).performScrollTo().performClick()
-            awaitText(label(Res.string.transfer_qr_timeout))
-            compose.runOnIdle { state.windowFocusChanged(focused = false, systemUi = false) }
-            compose.runOnIdle { state.windowFocusChanged(focused = true, systemUi = false) }
-            compose.onNodeWithContentDescription(label(Res.string.transfer_qr_description), useUnmergedTree = true).assertDoesNotExist()
-            compose.onNodeWithText(label(Res.string.account_delete)).performScrollTo().performClick()
-            compose.onNodeWithText(label(Res.string.cancel)).performClick()
-            compose.onNodeWithContentDescription(label(Res.string.back)).performClick()
-            awaitText("AccountTest")
-            compose.onNodeWithContentDescription(label(Res.string.settings)).performClick()
-            awaitText(label(Res.string.change_password))
-            val settingsRow = compose.onNodeWithText(label(Res.string.change_password), useUnmergedTree = true)
-            compose.runOnIdle { state.hide(systemUi = true) }
-            settingsRow.assertIsDisplayed()
-            compose.runOnIdle { state.leave() }
-            settingsRow.assertDoesNotExist()
-            compose.runOnIdle { state.resume() }
-            compose.onNodeWithText(label(Res.string.change_password)).performClick()
-            awaitText(label(Res.string.password_current))
-            compose.onNodeWithContentDescription(label(Res.string.back)).performClick()
-            awaitText(label(Res.string.lock_now))
-            compose.onNodeWithText(label(Res.string.lock_now)).performScrollTo().performClick()
-            awaitText(label(Res.string.unlock))
-            compose.onNodeWithText("AccountTest").assertDoesNotExist()
-            val password = compose.onNode(hasContentDescription(label(Res.string.password_label)) and hasSetTextAction())
-            password.assertIsNotFocused()
-            compose.runOnIdle { state.hide(systemUi = true) }
-            compose.onNodeWithText(label(Res.string.unlock_hint), useUnmergedTree = true).assertIsDisplayed()
-            compose.onNodeWithContentDescription(label(Res.string.password_label), useUnmergedTree = true).assertDoesNotExist()
-            compose.runOnIdle { state.leave() }
-            compose.runOnIdle { state.resume() }
-            password.assertIsFocused()
-            password.performTextInput("SampleTestPassword")
-            compose.onNodeWithText(label(Res.string.unlock)).performClick()
-            awaitText("AccountTest")
-            compose.onNodeWithContentDescription(label(Res.string.settings)).performClick()
-            awaitText(label(Res.string.auto_prompt))
-            compose.onNodeWithText(label(Res.string.auto_prompt)).performScrollTo().performClick()
-            compose.onNodeWithText(label(Res.string.lock_now)).performScrollTo().performClick()
-            awaitText(label(Res.string.unlock))
-            compose.runOnIdle { state.hide(); state.leave() }
-            compose.runOnIdle { state.resume() }
-            password.assertIsNotFocused()
-            compose.onNodeWithText(label(Res.string.unlock)).performClick()
-            password.assertIsFocused()
-            enter(label(Res.string.password_label), "SampleTestPassword")
-            compose.onNodeWithText(label(Res.string.unlock)).performClick()
-            awaitText("AccountTest")
-
-            compose.onNodeWithContentDescription(label(Res.string.account_search)).performClick()
-            val query = compose.onNode(hasSetTextAction())
-            val noMatches = compose.onNodeWithText(label(Res.string.account_no_matches))
-            query.assertIsFocused()
-            compose.onNodeWithText("AccountTest").assertDoesNotExist()
-            noMatches.assertDoesNotExist()
-            query.performTextInput("   ")
-            compose.onNodeWithText("AccountTest").assertDoesNotExist()
-            noMatches.assertDoesNotExist()
-            query.performTextInput("tEsT ")
-            compose.onNodeWithText("AccountTest").assertIsDisplayed()
-            query.performTextInput("missing")
-            noMatches.assertIsDisplayed()
-            compose.onNodeWithText("AccountTest").assertDoesNotExist()
-            query.performTextClearance()
-            noMatches.assertDoesNotExist()
-            compose.onNodeWithText("AccountTest").assertDoesNotExist()
+            test(state)
         } finally {
             scope.cancel()
             dir.deleteRecursively()
         }
+    }
+
+    private fun createVault() {
+        enter(label(Res.string.password_create), "SampleTestPassword")
+        enter(label(Res.string.password_confirm), "SampleTestPassword")
+        compose.onNodeWithText(label(Res.string.create_vault)).performScrollTo().performClick()
+        awaitText(label(Res.string.account_empty))
+    }
+
+    @Test fun systemOverlayDuringPageSnapRestoresTheAlignedTab() = withApp(Modifier.testTag("viewport")) { state ->
+        createVault()
+        val empty = compose.onNodeWithText(label(Res.string.account_empty), useUnmergedTree = true)
+        val aligned = empty.getUnclippedBoundsInRoot().left
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.onNodeWithTag("viewport").performTouchInput {
+                swipe(percentOffset(.85f, .55f), percentOffset(.57f, .55f), 240)
+            }
+            compose.mainClock.advanceTimeBy(32)
+            assertTrue("Interrupt a partially visible page", empty.getUnclippedBoundsInRoot().left < aligned)
+            compose.runOnIdle { state.hide(systemUi = true) }
+            compose.mainClock.advanceTimeBy(64)
+            compose.runOnIdle { state.resume() }
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+        compose.onNodeWithContentDescription(label(Res.string.account_title)).assertIsSelected()
+        assertEquals(aligned, empty.getUnclippedBoundsInRoot().left)
+    }
+
+    @Test fun verticalDragScrollsIncomingSettingsBeforePagerSettles() = withApp(
+        Modifier.heightIn(max = 540.dp).testTag("viewport"),
+    ) {
+        createVault()
+        val settings = compose.onNodeWithContentDescription(label(Res.string.settings))
+        val row = compose.onNodeWithText(label(Res.string.change_password))
+        settings.performClick()
+        val initial = row.getUnclippedBoundsInRoot()
+        compose.onNodeWithContentDescription(label(Res.string.account_title)).performClick()
+        compose.onNodeWithText(label(Res.string.account_empty)).assertIsDisplayed()
+
+        val viewport = compose.onNodeWithTag("viewport")
+        compose.mainClock.autoAdvance = false
+        try {
+            viewport.performTouchInput { swipe(percentOffset(.92f, .55f), percentOffset(.25f, .55f), 200) }
+            // Start a second pointer cycle while the incoming page is still snapping into place.
+            compose.mainClock.advanceTimeBy(32)
+            val incoming = compose.onNodeWithText(label(Res.string.change_password), useUnmergedTree = true)
+            assertTrue("Settings must still be moving", incoming.getUnclippedBoundsInRoot().left > initial.left)
+            viewport.performTouchInput { swipe(percentOffset(.78f, .72f), percentOffset(.78f, .24f), 200) }
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+        settings.assertIsSelected()
+        assertTrue("The first vertical drag was lost", row.getUnclippedBoundsInRoot().top < initial.top)
+    }
+
+    @Test fun disablingCrossAxisInterceptionStillAllowsSwipingBetweenPages() = withApp(Modifier.testTag("viewport")) {
+        createVault()
+        val settings = compose.onNodeWithContentDescription(label(Res.string.settings))
+        settings.performClick()
+        compose.onNodeWithText(label(Res.string.cross_axis_interception)).performScrollTo().performClick()
+        val viewport = compose.onNodeWithTag("viewport")
+        viewport.performTouchInput { swipe(percentOffset(.24f, .55f), percentOffset(.92f, .55f), 240) }
+        compose.onNodeWithText(label(Res.string.account_empty)).assertIsDisplayed()
+        viewport.performTouchInput { swipe(percentOffset(.92f, .55f), percentOffset(.24f, .55f), 240) }
+        settings.assertIsSelected()
+    }
+
+    @Test fun createEditCopyAndLock() = withApp { state ->
+        compose.onNodeWithText(label(Res.string.skip_lock)).performScrollTo().performClick()
+        compose.onNodeWithText(label(Res.string.cancel)).performClick()
+        createVault()
+        val accountsTab = compose.onNodeWithContentDescription(label(Res.string.account_title))
+        val settingsTab = compose.onNodeWithContentDescription(label(Res.string.settings))
+        accountsTab.assertIsSelected()
+        compose.onNodeWithContentDescription(label(Res.string.account_add)).performClick()
+        settingsTab.assertDoesNotExist()
+        compose.onNodeWithText(label(Res.string.account_manual)).performClick()
+        settingsTab.assertDoesNotExist()
+        enter(label(Res.string.account_name), "AccountTest")
+        compose.onNodeWithText(label(Res.string.save)).performScrollTo().performClick()
+        val keyError = compose.onNodeWithText(label(Res.string.validation_key_required))
+        keyError.assertIsDisplayed()
+        enter(label(Res.string.account_key), "JBSWY3DPEHPK3PXP")
+        keyError.assertDoesNotExist()
+        compose.runOnIdle { state.hide() }
+        compose.onNodeWithText("AccountTest").assertDoesNotExist()
+        compose.runOnIdle { state.resume() }
+        awaitText("AccountTest")
+        compose.onNodeWithText(label(Res.string.save)).performScrollTo().performClick()
+        awaitText("AccountTest")
+        compose.onNodeWithText("AccountTest").performClick()
+        compose.waitUntil(5_000) { copied.isNotEmpty() }
+        assertEquals(6, copied.length)
+        // A live task preview can take focus before the activity receives onPause.
+        compose.runOnIdle { state.windowFocusChanged(focused = false, systemUi = false) }
+        compose.onNodeWithText("AccountTest", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithContentDescription(label(Res.string.settings), useUnmergedTree = true).assertDoesNotExist()
+        compose.runOnIdle { state.windowFocusChanged(focused = true, systemUi = false) }
+        awaitText("AccountTest")
+        // Inspect descendants even when the system overlay owns accessibility focus.
+        compose.runOnIdle { state.hide(systemUi = true) }
+        compose.onNodeWithContentDescription(label(Res.string.settings), useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("AccountTest", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithContentDescription(label(Res.string.account_manage), useUnmergedTree = true).assertDoesNotExist()
+        compose.runOnIdle { state.resume() }
+        awaitText("AccountTest")
+        compose.onNodeWithContentDescription(label(Res.string.account_manage)).performClick()
+        compose.onNodeWithText(label(Res.string.account_transfer_qr)).performScrollTo().performClick()
+        awaitText(label(Res.string.transfer_show_qr))
+        enter(label(Res.string.password_label), "SampleTestPassword")
+        compose.onNodeWithText(label(Res.string.transfer_show_qr)).performScrollTo().performClick()
+        awaitText(label(Res.string.transfer_qr_timeout))
+        compose.runOnIdle { state.windowFocusChanged(focused = false, systemUi = false) }
+        compose.runOnIdle { state.windowFocusChanged(focused = true, systemUi = false) }
+        compose.onNodeWithContentDescription(label(Res.string.transfer_qr_description), useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithText(label(Res.string.account_delete)).performScrollTo().performClick()
+        compose.onNodeWithText(label(Res.string.cancel)).performClick()
+        compose.onNodeWithContentDescription(label(Res.string.back)).performClick()
+        awaitText("AccountTest")
+        settingsTab.performClick()
+        awaitText(label(Res.string.change_password))
+        settingsTab.assertIsSelected()
+        compose.onNodeWithContentDescription(label(Res.string.account_add)).assertDoesNotExist()
+        accountsTab.performClick()
+        awaitText("AccountTest")
+        accountsTab.assertIsSelected()
+        settingsTab.performClick()
+        awaitText(label(Res.string.change_password))
+        val settingsRow = compose.onNodeWithText(label(Res.string.change_password), useUnmergedTree = true)
+        compose.runOnIdle { state.hide(systemUi = true) }
+        settingsRow.assertIsDisplayed()
+        compose.runOnIdle { state.leave() }
+        settingsRow.assertDoesNotExist()
+        compose.runOnIdle { state.resume() }
+        compose.onNodeWithText(label(Res.string.change_password)).performClick()
+        awaitText(label(Res.string.password_current))
+        settingsTab.assertDoesNotExist()
+        compose.onNodeWithContentDescription(label(Res.string.back)).performClick()
+        awaitText(label(Res.string.lock_now))
+        settingsTab.assertIsSelected()
+        compose.onNodeWithText(label(Res.string.lock_now)).performScrollTo().performClick()
+        awaitText(label(Res.string.unlock))
+        compose.onNodeWithText("AccountTest").assertDoesNotExist()
+        val password = compose.onNode(hasContentDescription(label(Res.string.password_label)) and hasSetTextAction())
+        password.assertIsNotFocused()
+        compose.runOnIdle { state.hide(systemUi = true) }
+        compose.onNodeWithText(label(Res.string.unlock_hint), useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithContentDescription(label(Res.string.password_label), useUnmergedTree = true).assertDoesNotExist()
+        compose.runOnIdle { state.leave() }
+        compose.runOnIdle { state.resume() }
+        password.assertIsFocused()
+        password.performTextInput("SampleTestPassword")
+        compose.onNodeWithText(label(Res.string.unlock)).performClick()
+        awaitText("AccountTest")
+        accountsTab.assertIsSelected()
+        settingsTab.performClick()
+        awaitText(label(Res.string.auto_prompt))
+        compose.onNodeWithText(label(Res.string.auto_prompt)).performScrollTo().performClick()
+        compose.onNodeWithText(label(Res.string.lock_now)).performScrollTo().performClick()
+        awaitText(label(Res.string.unlock))
+        compose.runOnIdle { state.hide(); state.leave() }
+        compose.runOnIdle { state.resume() }
+        password.assertIsNotFocused()
+        compose.onNodeWithText(label(Res.string.unlock)).performClick()
+        password.assertIsFocused()
+        enter(label(Res.string.password_label), "SampleTestPassword")
+        compose.onNodeWithText(label(Res.string.unlock)).performClick()
+        awaitText("AccountTest")
+
+        compose.onNodeWithContentDescription(label(Res.string.account_search)).performClick()
+        val query = compose.onNode(hasSetTextAction())
+        val noMatches = compose.onNodeWithText(label(Res.string.account_no_matches))
+        query.assertIsFocused()
+        settingsTab.assertDoesNotExist()
+        compose.onNodeWithContentDescription(label(Res.string.account_add)).assertDoesNotExist()
+        compose.onNodeWithText("AccountTest").assertDoesNotExist()
+        noMatches.assertDoesNotExist()
+        query.performTextInput("   ")
+        compose.onNodeWithText("AccountTest").assertDoesNotExist()
+        noMatches.assertDoesNotExist()
+        query.performTextInput("tEsT ")
+        compose.onNodeWithText("AccountTest").assertIsDisplayed()
+        query.performTextInput("missing")
+        noMatches.assertIsDisplayed()
+        compose.onNodeWithText("AccountTest").assertDoesNotExist()
+        query.performTextClearance()
+        noMatches.assertDoesNotExist()
+        compose.onNodeWithText("AccountTest").assertDoesNotExist()
     }
 }
