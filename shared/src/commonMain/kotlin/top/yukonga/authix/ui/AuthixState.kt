@@ -51,6 +51,9 @@ import top.yukonga.miuix.kmp.nav.core.NavKey
 import top.yukonga.miuix.kmp.nav.core.navBackStackOf
 import kotlin.time.Clock
 
+// A system dialog may leave the activity on screen, but it never grants foreground access.
+internal enum class AppDisplay { FOREGROUND, SYSTEM_OVERLAY, HIDDEN }
+
 internal enum class Page : NavKey {
     LOADING, CREATE, LOCKED, HOME, EDIT, REORDER, SETTINGS, ENABLE, PASSWORD,
     CAMERA, IMPORT, QR_AUTH, QR,
@@ -83,8 +86,11 @@ class AuthixState(
         private set
     internal var binding by mutableStateOf<DeviceBinding?>(null)
         private set
-    internal var visible by mutableStateOf(false)
+    private var resumed = false
+    internal var display by mutableStateOf(AppDisplay.HIDDEN)
         private set
+    // A device prompt can take focus without pausing the activity. Its successful result is still valid.
+    internal val visible get() = resumed && display != AppDisplay.HIDDEN
     internal var autoPrompt by mutableStateOf(prefs.autoPrompt)
         private set
     private var enteringForeground = true
@@ -181,8 +187,29 @@ class AuthixState(
         releasePage(previous)
     }
 
-    fun hide() {
-        visible = false
+    fun windowFocusChanged(focused: Boolean, systemUi: Boolean) {
+        if (!resumed) return
+        display = when {
+            focused -> AppDisplay.FOREGROUND
+            systemUi -> AppDisplay.SYSTEM_OVERLAY
+            else -> AppDisplay.HIDDEN
+        }
+        if (focused) {
+            openAutomaticIfNeeded()
+        } else if (!systemUi) {
+            // A live task preview can suspend the QR timer without pausing the activity.
+            session.invalidate()
+            closeSensitivePages()
+        }
+    }
+
+    fun hide(systemUi: Boolean = false) {
+        resumed = false
+        display = if (systemUi) AppDisplay.SYSTEM_OVERLAY else AppDisplay.HIDDEN
+        closeSensitivePages()
+    }
+
+    private fun closeSensitivePages() {
         if (page == Page.QR) go(Page.EDIT)
         if (page == Page.BACKUP_PASSWORD) {
             backupGrant = null
@@ -191,6 +218,8 @@ class AuthixState(
     }
 
     fun leave(devicePromptActive: Boolean = false) {
+        resumed = false
+        display = AppDisplay.HIDDEN
         // Only a system prompt can cover the gate. An interrupted password check still needs a new prompt.
         enteringForeground = page != Page.LOCKED || !devicePromptActive
         session.leave(timeout)
@@ -204,13 +233,17 @@ class AuthixState(
 
     fun resume() {
         timer?.cancel()
-        visible = true
-        if (session.resume()) lock()
-        else if (page == Page.LOCKED && protection == Protection.AUTOMATIC && error == null) unlock(automatic)
+        resumed = true
+        display = AppDisplay.FOREGROUND
+        if (session.resume()) lock() else openAutomaticIfNeeded()
         if (enteringForeground) {
             enteringForeground = false
             unlockPromptPending = autoPrompt && (page == Page.LOADING || page == Page.LOCKED)
         }
+    }
+
+    private fun openAutomaticIfNeeded() {
+        if (page == Page.LOCKED && protection == Protection.AUTOMATIC && error == null) unlock(automatic)
     }
 
     internal fun takeUnlockPrompt(): Boolean {
@@ -236,6 +269,7 @@ class AuthixState(
     }
 
     fun lock() {
+        if (display != AppDisplay.FOREGROUND) display = AppDisplay.HIDDEN
         unlockPromptPending = false
         generation++
         session.invalidate()

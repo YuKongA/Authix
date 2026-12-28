@@ -1,6 +1,7 @@
 package top.yukonga.authix.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -33,6 +34,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import top.yukonga.authix.accounts.Account
@@ -56,8 +58,9 @@ import kotlin.time.Clock
 
 @Composable
 internal fun AccountsScreen(state: AuthixState, transfers: TransferHost) {
-    val add = remember { ModalFocus() }
-    val search = remember { ModalFocus() }
+    val interactive = state.display == AppDisplay.FOREGROUND
+    val add = remember(interactive) { ModalFocus() }
+    val search = remember(interactive) { ModalFocus() }
     val searching = search.visible
     val accounts = state.accounts
     val groups = remember(accounts) { accounts.map { it.group }.filter { it.isNotEmpty() }.distinct() }
@@ -92,7 +95,7 @@ internal fun AccountsScreen(state: AuthixState, transfers: TransferHost) {
             BarAction(MiuixIcons.Symbol.Settings, stringResource(Res.string.settings)) { state.go(Page.SETTINGS) }
         },
         tabs = { bars ->
-            if (groups.isNotEmpty()) {
+            if (interactive && groups.isNotEmpty()) {
                 val all = stringResource(Res.string.account_all)
                 // Prefix every user group on collision, including groups already named “Group: All”.
                 val labels = if (all in groups) {
@@ -123,13 +126,20 @@ internal fun AccountsScreen(state: AuthixState, transfers: TransferHost) {
             }
         },
     ) { padding ->
-        CodeList(filtered, state, list, padding, Modifier.pageScroll(scroll),
-            active = !searching && state.page == Page.HOME, header = {
-                if (state.fileWaiting) ResumeFile(state)
-                if (state.progress != null) MigrationProgress(state, transfers)
-                ErrorText(state.error)
-            })
+        if (!interactive && accounts.isNotEmpty()) {
+            Box(Modifier.fillMaxSize().padding(padding), Alignment.Center) {
+                Image(painterResource(Res.drawable.mark), null, Modifier.size(88.dp))
+            }
+        } else {
+            CodeList(filtered, state, list, padding, Modifier.pageScroll(scroll),
+                active = interactive && !searching && state.page == Page.HOME, header = {
+                    if (state.fileWaiting) ResumeFile(state)
+                    if (state.progress != null) MigrationProgress(state, transfers)
+                    ErrorText(state.error)
+                })
+        }
     }
+    if (!interactive) return
     AddAccountSheet(add, state, transfers)
     // The library owns the search text. Do not put account names or searches in saved state.
     CompositionLocalProvider(LocalSaveableStateRegistry provides null) {

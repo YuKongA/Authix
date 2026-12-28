@@ -21,6 +21,7 @@ import top.yukonga.authix.security.DeviceUnlock
 import top.yukonga.authix.transfer.TransferHost
 import top.yukonga.authix.ui.security.ProtectionScreen
 import top.yukonga.authix.ui.security.SecurityScreen
+import top.yukonga.authix.ui.security.SystemGate
 import top.yukonga.authix.ui.security.UnlockScreen
 import top.yukonga.authix.ui.transfer.AccountExportScreen
 import top.yukonga.authix.ui.transfer.BackupScreen
@@ -57,15 +58,23 @@ fun AuthixApp(state: AuthixState, device: DeviceUnlock, transfers: TransferHost,
     }
     CompositionLocalProvider(LocalSquircleEnabled provides state.smoothCorners) {
         MiuixTheme(controller = controller) {
-            if (!state.visible) {
+            if (state.display == AppDisplay.HIDDEN) {
                 Box(Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface))
+                return@MiuixTheme
+            }
+            val page = state.page
+            val interactive = state.display == AppDisplay.FOREGROUND
+            // Only these pages have safe content to keep behind a system window.
+            if (!interactive && page != Page.HOME && page != Page.SETTINGS &&
+                page != Page.BACKUP_START && page != Page.EXPORT_START
+            ) {
+                SystemGate(locked = page == Page.LOCKED)
                 return@MiuixTheme
             }
             // A security boundary discards the previous composition, including recorded layers,
             // popups and any route animating out. No transition can reveal the previous vault.
             key(state.navigation.backStack.first(), state.epoch) {
-                val page = state.page
-                if (page == Page.LOCKED || page == Page.SETTINGS) {
+                if (interactive && (page == Page.LOCKED || page == Page.SETTINGS)) {
                     LaunchedEffect(device, page, state.protection) { state.checkDevice(device) }
                 }
                 val scene = if (state.blur && isRuntimeShaderSupported()) rememberLayerBackdrop() else null
@@ -84,10 +93,14 @@ fun AuthixApp(state: AuthixState, device: DeviceUnlock, transfers: TransferHost,
                                 onBack = state::back,
                                 effects = remember(radius) { NavDisplayEffects(cornerClipRadius = radius) },
                             ) {
-                                entry<Page> { page ->
-                                    val interaction = if (state.page == page) Modifier else coveredPage
-                                    Box(Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface).then(interaction)) {
-                                        Destination(page, state, device, transfers)
+                                entry<Page> { route ->
+                                    // A transitioning entry can still contain the previous vault page.
+                                    val current = state.page == route
+                                    if (interactive || current) {
+                                        val interaction = if (interactive && current) Modifier else coveredPage
+                                        Box(Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface).then(interaction)) {
+                                            Destination(route, state, device, transfers)
+                                        }
                                     }
                                 }
                             }

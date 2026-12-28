@@ -54,6 +54,83 @@ class BackupStateTest {
         }
     }
 
+    @Test fun systemOverlayDoesNotGrantForegroundAccessOrExtendTheLockDeadline() = runTest {
+        var now = 0L
+        preferences.lockDelay = 30_000L
+        val state = AuthixState(this, VaultStore(TestFile()), { now }, preferences, autoKey) { error("Unexpected copy") }
+        suspend fun settle() { coroutineContext[Job]!!.children.toList().joinAll() }
+        state.resume()
+        state.start()
+        settle()
+        state.setup(VaultAccess.Password(password))
+        settle()
+        state.go(Page.SETTINGS)
+        state.windowFocusChanged(focused = false, systemUi = false)
+        assertEquals(AppDisplay.HIDDEN, state.display)
+        assertFalse(state.visible)
+        state.windowFocusChanged(focused = true, systemUi = false)
+        assertEquals(AppDisplay.FOREGROUND, state.display)
+        state.windowFocusChanged(focused = false, systemUi = true)
+        assertEquals(AppDisplay.SYSTEM_OVERLAY, state.display)
+        state.hide(systemUi = true)
+        state.windowFocusChanged(focused = true, systemUi = false)
+        assertEquals(AppDisplay.SYSTEM_OVERLAY, state.display)
+        assertFalse(state.visible)
+        state.resume()
+        assertEquals(Page.SETTINGS, state.page)
+        state.hide()
+        assertEquals(AppDisplay.HIDDEN, state.display)
+        state.resume()
+
+        state.hide(systemUi = true)
+        state.leave()
+        state.windowFocusChanged(focused = true, systemUi = false)
+        assertEquals(AppDisplay.HIDDEN, state.display)
+        now = 29_999L
+        state.resume()
+        assertEquals(Page.SETTINGS, state.page)
+        val request = state.epoch
+        state.hide(systemUi = true)
+        state.leave()
+        now += 30_000L
+        state.resume()
+        settle()
+        assertEquals(Page.LOCKED, state.page)
+        state.selectedFile(request, AccountInput { error("A stale picker must not read without consent") })
+        assertTrue(state.fileWaiting)
+        state.hide(systemUi = true)
+        state.lock()
+        settle()
+        assertEquals(AppDisplay.HIDDEN, state.display)
+        assertFalse(state.fileWaiting)
+    }
+
+    @Test fun automaticVaultFinishesOpeningWhenFocusReturnsWithoutAnotherResume() = runTest {
+        val file = TestFile()
+        fun controller() = AuthixState(this, VaultStore(file), { 0L }, preferences, autoKey) {}
+        suspend fun settle() { coroutineContext[Job]!!.children.toList().joinAll() }
+        val state = controller()
+        state.resume()
+        state.start()
+        settle()
+        state.setup(state.automatic)
+        settle()
+        state.hide()
+        state.leave()
+        settle()
+
+        val reopened = controller()
+        reopened.resume()
+        reopened.start()
+        reopened.windowFocusChanged(focused = false, systemUi = false)
+        settle()
+        assertEquals(AppDisplay.HIDDEN, reopened.display)
+        assertEquals(Page.LOCKED, reopened.page)
+        reopened.windowFocusChanged(focused = true, systemUi = false)
+        settle()
+        assertEquals(Page.HOME, reopened.page)
+    }
+
     @Test fun interruptedPasswordCheckPromptsOnceOnReturnButSystemPromptDoesNotLoop() = runTest {
         val state = AuthixState(this, VaultStore(TestFile()), { 0L }, preferences, autoKey) {}
         suspend fun settle() { coroutineContext[Job]!!.children.toList().joinAll() }
@@ -409,6 +486,13 @@ class BackupStateTest {
         assertEquals(Page.BACKUP_AUTH, state.page)
         state.authorizeBackup(VaultAccess.Password("wrong-password"))
         settle()
+        assertEquals(Page.BACKUP_AUTH, state.page)
+        assertNull(written)
+        state.authorizeBackup(VaultAccess.Password(password))
+        settle()
+        assertEquals(Page.BACKUP_PASSWORD, state.page)
+        state.windowFocusChanged(focused = false, systemUi = false)
+        state.windowFocusChanged(focused = true, systemUi = false)
         assertEquals(Page.BACKUP_AUTH, state.page)
         assertNull(written)
         state.authorizeBackup(VaultAccess.Password(password))

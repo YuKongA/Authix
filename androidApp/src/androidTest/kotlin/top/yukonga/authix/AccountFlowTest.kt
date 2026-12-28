@@ -7,6 +7,7 @@ import kotlinx.coroutines.*
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
+import top.yukonga.authix.qr.QrImages
 import top.yukonga.authix.resources.*
 import top.yukonga.authix.security.AndroidPreferences
 import top.yukonga.authix.security.DeviceBinding
@@ -51,7 +52,7 @@ class AccountFlowTest {
                 override fun createAccounts(format: AccountFormat): Unit = error("Unexpected account destination")
                 override fun chooseImage(): Unit = error("Unexpected image picker")
                 override fun requestCamera(): Unit = error("Unexpected camera")
-                override suspend fun encode(value: String): Nothing = error("Unexpected export")
+                override suspend fun encode(value: String) = QrImages.encode(value)
                 @Composable override fun Camera() { error("Unexpected camera") }
             }
             compose.setContent { AuthixApp(state, device, transfers, inMultiWindow = false) }
@@ -76,13 +77,40 @@ class AccountFlowTest {
             compose.onNodeWithText("AccountTest").performClick()
             compose.waitUntil(5_000) { copied.isNotEmpty() }
             assertEquals(6, copied.length)
+            // A live task preview can take focus before the activity receives onPause.
+            compose.runOnIdle { state.windowFocusChanged(focused = false, systemUi = false) }
+            compose.onNodeWithText("AccountTest", useUnmergedTree = true).assertDoesNotExist()
+            compose.onNodeWithContentDescription(label(Res.string.settings), useUnmergedTree = true).assertDoesNotExist()
+            compose.runOnIdle { state.windowFocusChanged(focused = true, systemUi = false) }
+            awaitText("AccountTest")
+            // Inspect descendants even when the system overlay owns accessibility focus.
+            compose.runOnIdle { state.hide(systemUi = true) }
+            compose.onNodeWithContentDescription(label(Res.string.settings), useUnmergedTree = true).assertIsDisplayed()
+            compose.onNodeWithText("AccountTest", useUnmergedTree = true).assertDoesNotExist()
+            compose.onNodeWithContentDescription(label(Res.string.account_manage), useUnmergedTree = true).assertDoesNotExist()
+            compose.runOnIdle { state.resume() }
+            awaitText("AccountTest")
             compose.onNodeWithContentDescription(label(Res.string.account_manage)).performClick()
+            compose.onNodeWithText(label(Res.string.account_transfer_qr)).performScrollTo().performClick()
+            awaitText(label(Res.string.transfer_show_qr))
+            enter(label(Res.string.password_label), "SampleTestPassword")
+            compose.onNodeWithText(label(Res.string.transfer_show_qr)).performScrollTo().performClick()
+            awaitText(label(Res.string.transfer_qr_timeout))
+            compose.runOnIdle { state.windowFocusChanged(focused = false, systemUi = false) }
+            compose.runOnIdle { state.windowFocusChanged(focused = true, systemUi = false) }
+            compose.onNodeWithContentDescription(label(Res.string.transfer_qr_description), useUnmergedTree = true).assertDoesNotExist()
             compose.onNodeWithText(label(Res.string.account_delete)).performScrollTo().performClick()
             compose.onNodeWithText(label(Res.string.cancel)).performClick()
             compose.onNodeWithContentDescription(label(Res.string.back)).performClick()
             awaitText("AccountTest")
             compose.onNodeWithContentDescription(label(Res.string.settings)).performClick()
             awaitText(label(Res.string.change_password))
+            val settingsRow = compose.onNodeWithText(label(Res.string.change_password), useUnmergedTree = true)
+            compose.runOnIdle { state.hide(systemUi = true) }
+            settingsRow.assertIsDisplayed()
+            compose.runOnIdle { state.leave() }
+            settingsRow.assertDoesNotExist()
+            compose.runOnIdle { state.resume() }
             compose.onNodeWithText(label(Res.string.change_password)).performClick()
             awaitText(label(Res.string.password_current))
             compose.onNodeWithContentDescription(label(Res.string.back)).performClick()
@@ -92,7 +120,10 @@ class AccountFlowTest {
             compose.onNodeWithText("AccountTest").assertDoesNotExist()
             val password = compose.onNode(hasContentDescription(label(Res.string.password_label)) and hasSetTextAction())
             password.assertIsNotFocused()
-            compose.runOnIdle { state.hide(); state.leave() }
+            compose.runOnIdle { state.hide(systemUi = true) }
+            compose.onNodeWithText(label(Res.string.unlock_hint), useUnmergedTree = true).assertIsDisplayed()
+            compose.onNodeWithContentDescription(label(Res.string.password_label), useUnmergedTree = true).assertDoesNotExist()
+            compose.runOnIdle { state.leave() }
             compose.runOnIdle { state.resume() }
             password.assertIsFocused()
             password.performTextInput("SampleTestPassword")

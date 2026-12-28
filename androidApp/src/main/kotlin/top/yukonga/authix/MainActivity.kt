@@ -1,5 +1,6 @@
 package top.yukonga.authix
 
+import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.compose.setContent
@@ -17,10 +18,12 @@ import top.yukonga.authix.ui.AuthixApp
 class MainActivity : FragmentActivity() {
     private val model by viewModels<AppVisibility>()
     private val device = AndroidDeviceUnlock(this)
+    private val systemUiActive get() = model.pickerGeneration == model.state.epoch || device.isPromptActive
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
         enableEdgeToEdge()
         val state = model.state
         val transfers = AndroidTransfers(this, model)
@@ -44,6 +47,8 @@ class MainActivity : FragmentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        // A launcher may display the live task while Android still reports RESUMED.
+        model.state.windowFocusChanged(hasFocus, systemUiActive)
         if (hasFocus) model.clipboard.clearExpired()
     }
 
@@ -53,7 +58,7 @@ class MainActivity : FragmentActivity() {
     }
 
     override fun onPause() {
-        model.state.hide()
+        model.state.hide(systemUi = systemUiActive)
         super.onPause()
     }
 
