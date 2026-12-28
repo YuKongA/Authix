@@ -31,6 +31,12 @@ internal val TransferFailure.Reason.messageResource: StringResource
         Reason.FILE_READ_DENIED -> Res.string.transfer_file_read_denied
         Reason.FILE_SIZE_LIMIT -> Res.string.transfer_file_size_limit
         Reason.FILE_READ -> Res.string.transfer_file_read
+        Reason.ACCOUNT_FILE_INVALID -> Res.string.account_file_invalid
+        Reason.ACCOUNT_FILE_EMPTY -> Res.string.account_file_empty
+        Reason.ACCOUNT_FILE_COUNT -> Res.string.account_file_count
+        Reason.ACCOUNT_FILE_TYPE -> Res.string.account_file_type
+        Reason.ACCOUNT_FILE_WRITE -> Res.string.account_file_write
+        Reason.ACCOUNT_FILE_VERIFY -> Res.string.account_file_verify
         Reason.QR_EXPORT -> Res.string.transfer_qr_export
         Reason.QR_CAPACITY -> Res.string.transfer_qr_capacity
         Reason.IMAGE_INVALID -> Res.string.transfer_image_invalid
@@ -59,4 +65,6 @@ internal val ImportPreview.Source.labelResource: StringResource
         ImportPreview.Source.BACKUP -> Res.string.transfer_source_backup
         ImportPreview.Source.GOOGLE -> Res.string.transfer_source_google
         ImportPreview.Source.QR -> Res.string.transfer_source_qr
+        ImportPreview.Source.JSON -> Res.string.account_file_json
+        ImportPreview.Source.CSV -> Res.string.account_file_csv
     }

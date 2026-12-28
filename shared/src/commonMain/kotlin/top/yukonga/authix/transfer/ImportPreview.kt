@@ -13,7 +13,7 @@ class ImportPreview(
     val rejected: List<MigrationRejection> = emptyList(),
     val freshRestore: Boolean = false,
 ) {
-    enum class Source { BACKUP, GOOGLE, QR }
+    enum class Source { BACKUP, GOOGLE, QR, JSON, CSV }
     enum class Match { NEW, SAME, CONFLICT }
     class Row(val account: Account, val match: Match)
 

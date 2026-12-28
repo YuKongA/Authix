@@ -26,6 +26,7 @@ kotlin {
             implementation(libs.miuix.preference)
             implementation(libs.miuix.icons)
             implementation(libs.coroutines.core)
+            implementation(libs.serialization.json)
             implementation(libs.crypto.core)
         }
         androidMain.dependencies { implementation(libs.crypto.jdk) }

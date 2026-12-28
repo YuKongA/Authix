@@ -25,6 +25,7 @@ miuix-preference = { module = "top.yukonga.miuix.kmp:miuix-preference", version.
 crypto-core = { module = "dev.whyoleg.cryptography:cryptography-core", version.ref = "crypto" }
 crypto-jdk = { module = "dev.whyoleg.cryptography:cryptography-provider-jdk", version.ref = "crypto" }
 coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
+serialization-json = "org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0"
 coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
 activity = "androidx.activity:activity-compose:1.13.1"
 androidx-junit = "androidx.test.ext:junit:1.3.0"

@@ -81,7 +81,8 @@ internal fun Hint(text: String) {
 internal fun ErrorText(message: StringResource?) {
     if (message == null) return
     val text = when (message) {
-        Res.string.vault_count_limit, Res.string.transfer_backup_count_limit -> stringResource(message, AccountCodec.MAX_COUNT)
+        Res.string.vault_count_limit, Res.string.transfer_backup_count_limit, Res.string.account_file_count ->
+            stringResource(message, AccountCodec.MAX_COUNT)
         else -> stringResource(message)
     }
     Text(text, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MiuixTheme.colorScheme.error)
