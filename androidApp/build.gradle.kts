@@ -5,6 +5,10 @@ plugins {
 
 kotlin { jvmToolchain(21) }
 
+val appName = "Authix"
+val appVersionCode = 1
+val appVersionName = "1.0.0"
+
 android {
     namespace = "top.yukonga.authix"
     compileSdk { version = release(37) { minorApiLevel = 2 } }
@@ -12,11 +16,15 @@ android {
         applicationId = "top.yukonga.authix"
         minSdk = 30
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = appVersionCode
+        versionName = appVersionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildFeatures { compose = true }
+}
+
+base {
+    archivesName.set("$appName-v$appVersionName($appVersionCode)")
 }
 
 dependencies {
