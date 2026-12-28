@@ -15,6 +15,7 @@ import top.yukonga.authix.ui.AuthixApp
 import top.yukonga.authix.transfer.TransferHost
 import androidx.compose.runtime.Composable
 import top.yukonga.authix.ui.AuthixState
+import top.yukonga.authix.ui.Preferences
 import top.yukonga.authix.vault.VaultStore
 import java.nio.file.Files
 
@@ -33,7 +34,11 @@ class AccountFlowTest {
             override suspend fun wrap(key: ByteArray, aad: ByteArray): ByteArray = error("Unexpected device use")
             override suspend fun unwrap(wrapped: ByteArray, aad: ByteArray): ByteArray = error("Unexpected device use")
         }
-        val state = AuthixState(scope, VaultStore(AtomicVaultFile(dir)), { 0L }, AndroidPreferences(ctx), device) { copied = it }
+        val prefs = object : Preferences by AndroidPreferences(ctx) {
+            override var lockDelay = 30_000L
+            override var autoPrompt = true
+        }
+        val state = AuthixState(scope, VaultStore(AtomicVaultFile(dir)), { 0L }, prefs, device) { copied = it }
         fun awaitText(label: String) = compose.waitUntil(12_000) { compose.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
         fun enter(label: String, text: String) = compose.onNode(hasContentDescription(label) and hasSetTextAction()).performTextInput(text)
         try {

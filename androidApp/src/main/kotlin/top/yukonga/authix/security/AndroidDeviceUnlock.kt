@@ -21,6 +21,7 @@ internal class AndroidDeviceUnlock(private val activity: FragmentActivity) : Dev
         authenticate(cipher, if (creating) "使用设备锁屏保护账户" else "验证身份")
     }
     private var cancelPrompt: (() -> Unit)? = null
+    val isPromptActive: Boolean get() = cancelPrompt != null
     private val secure get() = activity.getSystemService(KeyguardManager::class.java).isDeviceSecure
     override val available: Boolean
         get() = secure && BiometricManager.from(activity).canAuthenticate(authenticators) == BiometricManager.BIOMETRIC_SUCCESS

@@ -20,6 +20,10 @@ internal class AndroidPreferences(context: Context) : Preferences {
         get() = values.getBoolean("smoothCorners", true)
         set(value) { values.edit { putBoolean("smoothCorners", value) } }
 
+    override var autoPrompt: Boolean
+        get() = values.getBoolean("autoPrompt", true)
+        set(value) { values.edit { putBoolean("autoPrompt", value) } }
+
     override var lockDelay: Long
         get() = values.getLong("delay", 30_000L)
         set(value) { values.edit { putLong("delay", value) } }

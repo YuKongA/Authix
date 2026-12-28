@@ -28,6 +28,7 @@ class BackupStateTest {
     private val passphrase = "Portable sample password"
     private val preferences = object : Preferences {
         override var lockDelay = 0L
+        override var autoPrompt = true
         override var appearance = Appearance.SYSTEM
         override var blur = true
         override var smoothCorners = true
@@ -40,6 +41,35 @@ class BackupStateTest {
             contents = replacement
             return true
         }
+    }
+
+    @Test fun interruptedPasswordCheckPromptsOnceOnReturnButSystemPromptDoesNotLoop() = runTest {
+        val state = AuthixState(this, VaultStore(TestFile()), { 0L }, preferences, autoKey) {}
+        suspend fun settle() { coroutineContext[Job]!!.children.toList().joinAll() }
+        state.resume()
+        state.start()
+        settle()
+        state.setup(VaultAccess.Password(password))
+        settle()
+        state.lock()
+        settle()
+
+        // Leave before the queued password check completes. The immediate lock cancels it.
+        state.unlock(VaultAccess.Password(password))
+        state.hide()
+        state.leave()
+        settle()
+        state.resume()
+        assertEquals(Page.LOCKED, state.page)
+        assertTrue(state.takeUnlockPrompt())
+        assertFalse(state.takeUnlockPrompt())
+
+        state.hide()
+        state.leave(devicePromptActive = true)
+        settle()
+        state.resume()
+        assertEquals(Page.LOCKED, state.page)
+        assertFalse(state.takeUnlockPrompt())
     }
 
     @Test fun editsAndReorderingSurvivePausesButReleaseOnExitAndLock() = runTest {

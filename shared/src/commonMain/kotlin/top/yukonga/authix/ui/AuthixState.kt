@@ -75,6 +75,11 @@ class AuthixState(
         private set
     internal var visible by mutableStateOf(false)
         private set
+    internal var autoPrompt by mutableStateOf(prefs.autoPrompt)
+        private set
+    private var enteringForeground = true
+    internal var unlockPromptPending by mutableStateOf(false)
+        private set
     internal var timeout by mutableStateOf(prefs.lockDelay)
         private set
     var appearance by mutableStateOf(prefs.appearance)
@@ -174,7 +179,9 @@ class AuthixState(
         }
     }
 
-    fun leave() {
+    fun leave(devicePromptActive: Boolean = false) {
+        // Only a system prompt can cover the gate. An interrupted password check still needs a new prompt.
+        enteringForeground = page != Page.LOCKED || !devicePromptActive
         session.leave(timeout)
         if (timeout == 0L) return lock()
         timer?.cancel()
@@ -189,6 +196,16 @@ class AuthixState(
         visible = true
         if (session.resume()) lock()
         else if (page == Page.LOCKED && protection == Protection.AUTOMATIC && error == null) unlock(automatic)
+        if (enteringForeground) {
+            enteringForeground = false
+            unlockPromptPending = autoPrompt && (page == Page.LOADING || page == Page.LOCKED)
+        }
+    }
+
+    internal fun takeUnlockPrompt(): Boolean {
+        if (!unlockPromptPending || !visible || busy || page != Page.LOCKED) return false
+        unlockPromptPending = false
+        return true
     }
 
     fun dispose() {
@@ -208,6 +225,7 @@ class AuthixState(
     }
 
     fun lock() {
+        unlockPromptPending = false
         generation++
         session.invalidate()
         timer?.cancel()
@@ -287,7 +305,10 @@ class AuthixState(
         }
     }
 
-    internal fun unlock(access: VaultAccess) = perform { open(access) }
+    internal fun unlock(access: VaultAccess) = perform {
+        unlockPromptPending = false
+        open(access)
+    }
 
     private suspend fun open(access: VaultAccess) {
         val bytes = store.unlock(access)
@@ -519,6 +540,11 @@ class AuthixState(
         }
         qr = result
         go(Page.QR)
+    }
+
+    internal fun changeAutoPrompt(enabled: Boolean) {
+        autoPrompt = enabled
+        prefs.autoPrompt = enabled
     }
 
     internal fun setLockDelay(delay: Long) {

@@ -58,7 +58,7 @@ class MainActivity : FragmentActivity() {
     }
 
     override fun onStop() {
-        if (!isChangingConfigurations) model.state.leave()
+        if (!isChangingConfigurations) model.state.leave(devicePromptActive = device.isPromptActive)
         super.onStop()
     }
 

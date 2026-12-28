@@ -6,6 +6,7 @@ interface Preferences {
     var appearance: Appearance
     var blur: Boolean
     var smoothCorners: Boolean
+    var autoPrompt: Boolean
     var lockDelay: Long
 }
 
