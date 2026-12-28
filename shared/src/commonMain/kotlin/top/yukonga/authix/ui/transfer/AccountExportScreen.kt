@@ -12,9 +12,11 @@ import top.yukonga.authix.transfer.plain.AccountFormat
 import top.yukonga.authix.ui.*
 import top.yukonga.authix.ui.security.Authorization
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.CheckboxPreference
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 internal fun AccountExportScreen(page: Page, state: AuthixState, device: DeviceUnlock, host: TransferHost) {
@@ -22,8 +24,9 @@ internal fun AccountExportScreen(page: Page, state: AuthixState, device: DeviceU
     Form(stringResource(title), state::back) {
         when (page) {
             Page.EXPORT_START -> {
-                Hint(stringResource(Res.string.account_file_warning))
+                Text(stringResource(Res.string.account_file_warning))
                 Hint(stringResource(Res.string.account_file_safety))
+                ErrorText(state.error)
                 PreferenceGroup(stringResource(Res.string.account_file_format)) {
                     ArrowPreference(stringResource(Res.string.account_file_json),
                         summary = stringResource(Res.string.account_file_json_hint),
@@ -35,13 +38,13 @@ internal fun AccountExportScreen(page: Page, state: AuthixState, device: DeviceU
                         summary = stringResource(Res.string.account_file_txt_hint),
                         enabled = !state.busy, onClick = { host.createAccounts(AccountFormat.TXT) })
                 }
-                ErrorText(state.error)
             }
             Page.EXPORT_AUTH -> {
                 val format = state.exportFormat ?: return@Form
                 val count = state.accounts.size
                 var confirmed by remember { mutableStateOf(false) }
-                Hint(pluralStringResource(Res.plurals.account_file_confirm, count, count, format.name))
+                Text(pluralStringResource(Res.plurals.account_file_confirm, count, count, format.name), style = MiuixTheme.textStyles.title4)
+                Text(stringResource(Res.string.account_file_warning))
                 Card(Modifier.fillMaxWidth()) {
                     CheckboxPreference(title = stringResource(Res.string.account_file_acknowledge),
                         checked = confirmed, enabled = !state.busy, onCheckedChange = { confirmed = it })
@@ -51,7 +54,7 @@ internal fun AccountExportScreen(page: Page, state: AuthixState, device: DeviceU
                 }
             }
             Page.EXPORT_DONE -> {
-                Hint(stringResource(Res.string.account_file_finished))
+                Text(stringResource(Res.string.account_file_finished))
                 Primary(stringResource(Res.string.transfer_done), false, state::back)
             }
             else -> error("Not an account export route")

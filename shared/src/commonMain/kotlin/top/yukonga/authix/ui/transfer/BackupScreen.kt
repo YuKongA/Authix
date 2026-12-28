@@ -11,6 +11,7 @@ import top.yukonga.authix.security.DeviceUnlock
 import top.yukonga.authix.transfer.TransferHost
 import top.yukonga.authix.ui.*
 import top.yukonga.authix.ui.security.Authorization
+import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 
 @Composable
@@ -23,23 +24,25 @@ internal fun BackupScreen(page: Page, state: AuthixState, device: DeviceUnlock, 
     Form(stringResource(title), state::back) {
         when (page) {
             Page.BACKUP_START -> {
-                Hint(stringResource(Res.string.transfer_backup_contents))
+                Text(stringResource(Res.string.transfer_backup_contents))
                 Hint(stringResource(Res.string.transfer_backup_safety))
                 ErrorText(state.error)
                 Primary(stringResource(Res.string.transfer_choose_location), state.busy, host::createBackup)
             }
             Page.BACKUP_AUTH -> {
+                Text(stringResource(Res.string.transfer_backup_next))
                 Hint(stringResource(Res.string.transfer_backup_cancel_hint))
                 Authorization(state, device, stringResource(Res.string.transfer_continue_backup), authorize = state::authorizeBackup)
             }
             Page.BACKUP_DONE -> {
-                Hint(stringResource(Res.string.transfer_backup_verified_hint))
+                Text(stringResource(Res.string.transfer_backup_verified_hint))
                 Primary(stringResource(Res.string.transfer_done), false, state::back)
             }
             Page.RESTORE -> {
                 val password = remember { TextFieldState() }
                 val focus = LocalFocusManager.current
-                Hint(stringResource(Res.string.transfer_restore_hint))
+                Text(stringResource(Res.string.transfer_restore_hint))
+                Hint(stringResource(Res.string.transfer_preview_hint))
                 SecretField(stringResource(Res.string.transfer_backup_password), password, !state.busy)
                 ErrorText(state.error)
                 Primary(stringResource(Res.string.transfer_preview_backup), state.busy) {
@@ -53,7 +56,7 @@ internal fun BackupScreen(page: Page, state: AuthixState, device: DeviceUnlock, 
             Page.BACKUP_PASSWORD -> {
                 val password = remember { TextFieldState() }
                 val confirm = remember { TextFieldState() }
-                Hint(stringResource(Res.string.transfer_backup_password_hint))
+                Text(stringResource(Res.string.transfer_backup_password_hint))
                 SecretField(stringResource(Res.string.transfer_backup_password), password, !state.busy)
                 SecretField(stringResource(Res.string.transfer_confirm_backup_password), confirm, !state.busy)
                 ErrorText(state.error)
