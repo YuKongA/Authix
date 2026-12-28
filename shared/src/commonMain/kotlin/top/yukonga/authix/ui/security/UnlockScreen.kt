@@ -163,16 +163,20 @@ internal fun SettingsScreen(state: AuthixState, device: DeviceUnlock, host: Tran
                     DevicePreference(state, device, mode.hasDevice)
                 }
                 ArrowPreference(stringResource(if (mode.hasPassword) Res.string.change_password else Res.string.add_password),
-                    summary = if (mode.hasPassword) null else stringResource(Res.string.add_password_hint),
+                    summary = stringResource(if (mode.hasPassword) Res.string.change_password_summary else Res.string.add_password_hint),
                     onClick = { state.go(Page.PASSWORD) }, enabled = !state.busy)
                 SwitchPreference(state.autoPrompt, state::changeAutoPrompt, stringResource(Res.string.auto_prompt),
                     summary = stringResource(Res.string.auto_prompt_hint))
                 GlassDropdownPreference(
-                    title = stringResource(Res.string.lock_delay), items = delayLabels.map { stringResource(it) },
-                    selectedIndex = delays.indexOf(state.timeout).coerceAtLeast(0), backdrop = scene,
+                    title = stringResource(Res.string.lock_delay),
+                    summary = stringResource(Res.string.lock_delay_hint),
+                    items = delayLabels.map { stringResource(it) },
+                    selectedIndex = delays.indexOf(state.timeout).coerceAtLeast(0),
+                    backdrop = scene,
                     onSelectedIndexChange = { state.setLockDelay(delays[it]) },
                 )
-                ArrowPreference(stringResource(Res.string.disable_app_lock), onClick = { state.go(Page.REMOVE_LOCK) }, enabled = !state.busy)
+                ArrowPreference(stringResource(Res.string.disable_app_lock), summary = stringResource(Res.string.disable_app_lock_hint),
+                    onClick = { state.go(Page.REMOVE_LOCK) }, enabled = !state.busy)
             }
             SwitchPreference(state.allowScreenshots, state::changeAllowScreenshots, stringResource(Res.string.allow_screenshots),
                 summary = stringResource(Res.string.allow_screenshots_hint))

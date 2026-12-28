@@ -62,18 +62,21 @@
 
     <string name="lock_off_hint">Accounts stay encrypted, but opening the app needs no verification</string>
     <string name="change_password">Change app password</string>
+    <string name="change_password_summary">Update the password used to unlock Authix</string>
     <string name="add_password">Add app password</string>
-    <string name="add_password_hint">Add an app password in case your screen lock is removed</string>
+    <string name="add_password_hint">Add an independent password as a backup unlock method</string>
     <string name="change_password_hint">At least 8 characters. Existing backup passwords won’t change</string>
     <string name="add_password_details">Choose at least 8 characters, then verify with device unlock. Either method unlocks the vault</string>
     <string name="auto_prompt">Automatic unlock prompt</string>
     <string name="auto_prompt_hint">Prompt to unlock automatically when opening the locked app</string>
     <string name="lock_delay">Lock after leaving</string>
+    <string name="lock_delay_hint">Automatically lock after staying in the background</string>
     <string name="lock_immediately">Immediately</string>
     <string name="lock_5_seconds">5 seconds</string>
     <string name="lock_15_seconds">15 seconds</string>
     <string name="lock_30_seconds">30 seconds</string>
     <string name="lock_1_minute">1 minute</string>
+    <string name="disable_app_lock_hint">Open without verification; keys stay encrypted on device</string>
     <string name="allow_screenshots">Allow screenshots</string>
     <string name="allow_screenshots_hint">Allow screenshots and screen recording</string>
     <string name="show_edit_secret">Show key when editing</string>
