@@ -12,11 +12,11 @@
     <string name="account_copy">复制验证码</string>
     <string name="account_manage">管理账户</string>
     <string name="account_add">添加账户</string>
-    <string name="account_scan_hint">支持从 Google Authenticator 批量导入</string>
-    <string name="account_scan_image">从图片识别二维码</string>
+    <string name="account_scan_hint">也可扫描 Google Authenticator 迁移二维码</string>
+    <string name="account_scan_image">识别图片中的二维码</string>
     <string name="account_manual">手动输入</string>
-    <string name="account_migration_progress">Google Authenticator · 已添加 %1$d／%2$d 个二维码</string>
-    <string name="account_migration_hint">请扫完同一批次的所有二维码。锁定应用会清除迁移进度。</string>
+    <string name="account_migration_progress">Google Authenticator · 已扫描 %1$d/%2$d 个二维码</string>
+    <string name="account_migration_hint">继续扫描同一批次的二维码。锁定应用后需重新扫描。</string>
     <string name="account_choose_image">选择图片</string>
     <string name="account_cancel_transfer">取消迁移</string>
 
@@ -24,18 +24,20 @@
     <string name="account_service">服务名称（可选）</string>
     <string name="account_name">账户名称</string>
     <string name="account_key">密钥（Base32）</string>
-    <string name="account_new_key">新密钥（留空保留原密钥）</string>
+    <string name="account_new_key">新密钥（Base32）</string>
+    <string name="account_key_hint">输入服务提供的密钥，不是登录时的验证码。</string>
+    <string name="account_keep_key">留空则继续使用原密钥。</string>
     <string name="account_group">分组（可选）</string>
     <string name="account_code_settings">验证码设置</string>
     <string name="account_algorithm">算法</string>
     <string name="account_code_length">验证码位数</string>
     <string name="account_digits">%1$d 位</string>
-    <string name="account_period">刷新周期（秒）</string>
+    <string name="account_period">刷新间隔（秒）</string>
     <string name="account_transfer_qr">显示迁移二维码</string>
     <string name="account_delete">删除账户</string>
-    <string name="account_delete_title">删除此账户？</string>
-    <string name="account_delete_warning">删除后将不再生成此账户的验证码。请先确认有可用的备份或恢复码。</string>
-    <string name="account_delete_confirm">删除</string>
+    <string name="account_delete_title">从 Authix 删除此账户？</string>
+    <string name="account_delete_warning">删除后，本机将无法再为此账户生成验证码。请先确认有可用的备份或恢复码。</string>
+    <string name="account_delete_confirm">删除账户</string>
 
     <string name="account_reorder">账户排序</string>
     <string name="account_reorder_hint">拖动右侧手柄或点按箭头调整顺序，保存后生效。</string>

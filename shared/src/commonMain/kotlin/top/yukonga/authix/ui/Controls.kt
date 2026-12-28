@@ -74,7 +74,7 @@ internal fun SecretInput(label: String, state: TextFieldState, enabled: Boolean,
 
 @Composable
 internal fun Hint(text: String) {
-    Text(text, style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+    Text(text, style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
 }
 
 @Composable
@@ -85,7 +85,8 @@ internal fun ErrorText(message: StringResource?) {
             stringResource(message, AccountCodec.MAX_COUNT)
         else -> stringResource(message)
     }
-    Text(text, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MiuixTheme.colorScheme.error)
+    Text(text, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        style = MiuixTheme.textStyles.subtitle, color = MiuixTheme.colorScheme.error)
 }
 
 @Composable

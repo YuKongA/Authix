@@ -12,11 +12,11 @@
     <string name="account_copy">Copy code</string>
     <string name="account_manage">Manage account</string>
     <string name="account_add">Add account</string>
-    <string name="account_scan_hint">Also supports Google Authenticator transfers.</string>
-    <string name="account_scan_image">Scan from image</string>
+    <string name="account_scan_hint">Supports Google Authenticator transfers</string>
+    <string name="account_scan_image">Scan a QR code from an image</string>
     <string name="account_manual">Enter manually</string>
-    <string name="account_migration_progress">Google Authenticator · %1$d of %2$d QR codes</string>
-    <string name="account_migration_hint">Scan all codes in this batch. Locking Authix clears your progress.</string>
+    <string name="account_migration_progress">Google Authenticator · Scanned %1$d of %2$d QR codes</string>
+    <string name="account_migration_hint">Scan the remaining QR codes in this batch. Locking Authix clears your progress.</string>
     <string name="account_choose_image">Choose image</string>
     <string name="account_cancel_transfer">Cancel transfer</string>
 
@@ -24,7 +24,9 @@
     <string name="account_service">Service (optional)</string>
     <string name="account_name">Account name</string>
     <string name="account_key">Key (Base32)</string>
-    <string name="account_new_key">New key (leave blank to keep the current key)</string>
+    <string name="account_new_key">New key (Base32)</string>
+    <string name="account_key_hint">Enter the setup key from the service, not a sign-in code.</string>
+    <string name="account_keep_key">Leave blank to keep the current key.</string>
     <string name="account_group">Group (optional)</string>
     <string name="account_code_settings">Code settings</string>
     <string name="account_algorithm">Algorithm</string>
@@ -33,9 +35,9 @@
     <string name="account_period">Refresh interval (seconds)</string>
     <string name="account_transfer_qr">Show transfer QR code</string>
     <string name="account_delete">Delete account</string>
-    <string name="account_delete_title">Delete this account?</string>
-    <string name="account_delete_warning">You’ll stop getting codes here. First, check that you have a backup or recovery codes.</string>
-    <string name="account_delete_confirm">Delete</string>
+    <string name="account_delete_title">Delete this account from Authix?</string>
+    <string name="account_delete_warning">You’ll lose access to these codes on this device. Make sure you have a backup or recovery codes first.</string>
+    <string name="account_delete_confirm">Delete account</string>
 
     <string name="account_reorder">Reorder accounts</string>
     <string name="account_reorder_hint">Drag a handle or use the arrows. Save to apply the new order.</string>

@@ -1,27 +1,27 @@
 <resources>
-    <string name="validation_account_required">Enter an account name.</string>
+    <string name="validation_account_required">Enter an account name, such as your email address.</string>
     <string name="validation_name_too_long">Use up to 512 characters each for the service and account names.</string>
-    <string name="validation_name_control_character">Remove control characters from the service and account names.</string>
-    <string name="validation_invalid_group">Use up to 128 characters for the group name and omit control characters.</string>
-    <string name="validation_key_required">Enter a key.</string>
-    <string name="validation_key_too_long">Use a key no longer than 1024 bytes.</string>
-    <string name="validation_invalid_key_length">Use a key between 1 and 1024 bytes long.</string>
-    <string name="validation_invalid_base32">Enter a valid Base32 key.</string>
+    <string name="validation_name_control_character">Remove line breaks and other control characters from both names.</string>
+    <string name="validation_invalid_group">Use up to 128 characters for the group name, without line breaks or control characters.</string>
+    <string name="validation_key_required">Enter the setup key provided by the service.</string>
+    <string name="validation_key_too_long">The key exceeds 1,024 bytes. Check that you copied only the setup key.</string>
+    <string name="validation_invalid_key_length">Check the key length. It must be between 1 and 1,024 bytes.</string>
+    <string name="validation_invalid_base32">Check the Base32 key. Use letters A–Z and digits 2–7.</string>
     <string name="validation_unsupported_algorithm">Use SHA1, SHA256, or SHA512.</string>
-    <string name="validation_invalid_digits">Choose 6 or 8 digits for the code.</string>
-    <string name="validation_invalid_period">Enter the code period in whole seconds greater than zero.</string>
+    <string name="validation_invalid_digits">Choose a 6- or 8-digit code.</string>
+    <string name="validation_invalid_period">Enter a whole number of seconds, at least 1.</string>
     <string name="validation_clock_before_epoch">The device clock is set before 1970. Correct the date and time.</string>
-    <string name="validation_link_too_long">The authenticator link exceeds 20,480 characters.</string>
+    <string name="validation_link_too_long">This link is too long. Try entering the key manually.</string>
     <string name="validation_unsupported_link">Use an authenticator link that starts with otpauth://totp/.</string>
-    <string name="validation_invalid_link">Remove fragments and control characters from the authenticator link.</string>
-    <string name="validation_link_missing_key">The authenticator link is missing a key.</string>
-    <string name="validation_invalid_link_path">Encode any slashes in the service or account name in the link.</string>
-    <string name="validation_invalid_link_encoding">Check the percent encoding and UTF-8 text in the link.</string>
-    <string name="validation_invalid_label_separator">Separate the service and account names with a single colon.</string>
+    <string name="validation_invalid_link">This link contains unsupported characters. Scan the original QR code or enter the key manually.</string>
+    <string name="validation_link_missing_key">This QR code has no setup key. Request a new code from the service.</string>
+    <string name="validation_invalid_link_path">Check the service and account names for slashes, or enter the key manually.</string>
+    <string name="validation_invalid_link_encoding">This link couldn’t be decoded. Scan the original QR code or enter the key manually.</string>
+    <string name="validation_invalid_label_separator">The service and account names aren’t separated correctly. Enter the key manually.</string>
     <string name="validation_service_contains_colon">Remove colons from the service name in the link.</string>
     <string name="validation_service_mismatch">Use the same service name throughout the link.</string>
-    <string name="validation_invalid_link_parameter">Use name=value for each parameter in the link.</string>
-    <string name="validation_duplicate_link_parameter">Remove duplicate parameters from the link.</string>
-    <string name="validation_unsupported_counter">Counter-based codes are not supported. Use a time-based code.</string>
+    <string name="validation_invalid_link_parameter">A code setting in the link is invalid. Request a new QR code from the service.</string>
+    <string name="validation_duplicate_link_parameter">The link has duplicate settings. Request a new QR code from the service.</string>
+    <string name="validation_unsupported_counter">Counter-based codes (HOTP) aren’t supported. Choose a time-based code (TOTP).</string>
     <string name="validation_export_name_contains_colon">Remove colons from the service and account names to export a standard QR code.</string>
 </resources>

@@ -67,7 +67,11 @@ class AccountFlowTest {
             compose.onNodeWithContentDescription(label(Res.string.account_add)).performClick()
             compose.onNodeWithText(label(Res.string.account_manual)).performClick()
             enter(label(Res.string.account_name), "AccountTest")
+            compose.onNodeWithText(label(Res.string.save)).performScrollTo().performClick()
+            val keyError = compose.onNodeWithText(label(Res.string.validation_key_required))
+            keyError.assertIsDisplayed()
             enter(label(Res.string.account_key), "JBSWY3DPEHPK3PXP")
+            keyError.assertDoesNotExist()
             compose.runOnIdle { state.hide() }
             compose.onNodeWithText("AccountTest").assertDoesNotExist()
             compose.runOnIdle { state.resume() }

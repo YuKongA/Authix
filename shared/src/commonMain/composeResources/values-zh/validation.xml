@@ -1,27 +1,27 @@
 <resources>
-    <string name="validation_account_required">请输入账户名称。</string>
+    <string name="validation_account_required">请输入账户名称，例如邮箱地址。</string>
     <string name="validation_name_too_long">服务名称和账户名称各不能超过 512 个字符。</string>
-    <string name="validation_name_control_character">请移除服务名称和账户名称中的控制字符。</string>
-    <string name="validation_invalid_group">分组名称不能超过 128 个字符，也不能包含控制字符。</string>
-    <string name="validation_key_required">请输入密钥。</string>
-    <string name="validation_key_too_long">密钥不能超过 1024 字节。</string>
-    <string name="validation_invalid_key_length">密钥长度应为 1 至 1024 字节。</string>
-    <string name="validation_invalid_base32">请输入有效的 Base32 密钥。</string>
+    <string name="validation_name_control_character">请移除服务名称和账户名称中的换行符等控制字符。</string>
+    <string name="validation_invalid_group">分组名称最多 128 个字符，不能包含换行符等控制字符。</string>
+    <string name="validation_key_required">请输入服务提供的密钥。</string>
+    <string name="validation_key_too_long">密钥超过 1024 字节，请检查是否复制了多余内容。</string>
+    <string name="validation_invalid_key_length">请检查密钥长度，应为 1 至 1024 字节。</string>
+    <string name="validation_invalid_base32">请检查 Base32 密钥，字母应为 A 到 Z，数字应为 2 到 7。</string>
     <string name="validation_unsupported_algorithm">仅支持 SHA1、SHA256 或 SHA512 算法。</string>
     <string name="validation_invalid_digits">请选择 6 位或 8 位验证码。</string>
-    <string name="validation_invalid_period">验证码周期须为正整数，单位为秒。</string>
+    <string name="validation_invalid_period">请输入大于 0 的整数秒数。</string>
     <string name="validation_clock_before_epoch">设备时间早于 1970 年，请校准日期和时间。</string>
-    <string name="validation_link_too_long">验证器链接超过了 20,480 个字符。</string>
+    <string name="validation_link_too_long">验证码链接过长，请改为手动输入密钥。</string>
     <string name="validation_unsupported_link">请使用以 otpauth://totp/ 开头的验证器链接。</string>
-    <string name="validation_invalid_link">请移除验证器链接中的片段标识符和控制字符。</string>
-    <string name="validation_link_missing_key">验证器链接缺少密钥。</string>
-    <string name="validation_invalid_link_path">请对链接中服务名称或账户名称里的斜杠进行编码。</string>
-    <string name="validation_invalid_link_encoding">请检查链接中的百分号编码和 UTF-8 编码。</string>
-    <string name="validation_invalid_label_separator">服务名称和账户名称之间只能用一个冒号分隔。</string>
+    <string name="validation_invalid_link">链接中有不支持的字符。请扫描原始二维码，或手动输入密钥。</string>
+    <string name="validation_link_missing_key">二维码中没有密钥，请从原服务重新获取二维码。</string>
+    <string name="validation_invalid_link_path">请检查服务名称或账户名称中的斜杠，或手动输入密钥。</string>
+    <string name="validation_invalid_link_encoding">无法解析链接。请扫描原始二维码，或手动输入密钥。</string>
+    <string name="validation_invalid_label_separator">服务名称和账户名称的分隔格式不正确，请手动输入密钥。</string>
     <string name="validation_service_contains_colon">请移除链接中服务名称里的冒号。</string>
     <string name="validation_service_mismatch">链接中的服务名称不一致，请核对。</string>
-    <string name="validation_invalid_link_parameter">链接参数应使用“名称=值”格式。</string>
-    <string name="validation_duplicate_link_parameter">请移除链接中重复的参数。</string>
-    <string name="validation_unsupported_counter">不支持基于计数器的验证码，请使用基于时间的验证码。</string>
+    <string name="validation_invalid_link_parameter">链接中的验证码设置有误，请从原服务重新获取二维码。</string>
+    <string name="validation_duplicate_link_parameter">链接中的验证码设置重复，请从原服务重新获取二维码。</string>
+    <string name="validation_unsupported_counter">不支持基于计数器的验证码（HOTP），请改用基于时间的验证码（TOTP）。</string>
     <string name="validation_export_name_contains_colon">请移除服务名称和账户名称中的冒号，再导出标准二维码。</string>
 </resources>
