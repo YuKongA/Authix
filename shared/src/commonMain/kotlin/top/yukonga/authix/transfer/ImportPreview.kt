@@ -4,6 +4,7 @@ import top.yukonga.authix.accounts.Account
 import top.yukonga.authix.otp.Otp
 import top.yukonga.authix.transfer.TransferFailure.Reason
 import top.yukonga.authix.transfer.google.MigrationRejection
+import top.yukonga.authix.transfer.plain.FileIssue
 
 /** The preview owns all incoming secrets up to commit. Existing records are borrowed. */
 class ImportPreview(
@@ -12,11 +13,14 @@ class ImportPreview(
     incoming: List<Account>,
     val rejected: List<MigrationRejection> = emptyList(),
     val freshRestore: Boolean = false,
+    val fileIssues: List<FileIssue> = emptyList(),
+    val skippedWithoutOtp: Int = 0,
 ) {
     enum class Source { BACKUP, GOOGLE, QR, JSON, CSV }
     enum class Match { NEW, SAME, CONFLICT }
     class Row(val account: Account, val match: Match)
 
+    val canRestore get() = freshRestore && (rows.isNotEmpty() || source == Source.BACKUP)
     val rows: List<Row>
     init {
         rows = if (freshRestore) {

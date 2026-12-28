@@ -14,6 +14,18 @@ import top.yukonga.authix.transfer.TransferFailure.Reason
 
 enum class AccountFormat { JSON, CSV }
 
+/** Only positions and categories may leave the reader, never rejected values or password fields. */
+data class FileIssue(val index: Int, val reason: Reason) {
+    enum class Reason { INVALID, MISSING_NAME, MISSING_KEY, KEY, TYPE, ALGORITHM, DIGITS, PERIOD, CONFLICT, URI, COLUMNS }
+}
+
+internal class DecodedAccounts(
+    val format: AccountFormat,
+    val accounts: List<Account>,
+    val issues: List<FileIssue>,
+    val skipped: Int,
+)
+
 internal fun invalidFile(): Nothing = throw TransferFailure(Reason.ACCOUNT_FILE_INVALID)
 
 internal fun fieldKey(raw: String): String = when (val key = raw.trim().lowercase()) {

@@ -35,7 +35,7 @@
     <string name="transfer_source_backup">Authix 加密备份</string>
     <string name="transfer_source_google">Google Authenticator</string>
     <string name="transfer_source_qr">标准二维码</string>
-    <string name="transfer_import_summary">待导入 %1$d 个，跳过 %2$d 个，不支持 %3$d 个。不会覆盖现有账户。</string>
+    <string name="transfer_import_summary">待导入 %1$d 个，跳过 %2$d 个，无效或不支持 %3$d 个。不会覆盖现有账户。</string>
     <string name="transfer_code_details">%1$s · %2$d 位 · %3$d 秒</string>
     <string name="transfer_new">新账户</string>
     <string name="transfer_duplicate">账户重复，将跳过</string>

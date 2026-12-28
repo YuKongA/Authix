@@ -32,7 +32,8 @@ internal fun ImportScreen(state: AuthixState) {
     val preview = state.preview ?: return
     val keep = state.conflicts
     val added = preview.rows.count { it.match == Match.NEW } + keep.size
-    val skipped = preview.rows.size - added
+    val skipped = preview.rows.size - added + preview.skippedWithoutOtp
+    val rejected = preview.rejected.size + preview.fileIssues.size
     val list = rememberLazyListState()
     val bar = MiuixScrollBehavior()
     val title = stringResource(if (preview.freshRestore) Res.string.transfer_review_restore else Res.string.transfer_review_import)
@@ -48,12 +49,12 @@ internal fun ImportScreen(state: AuthixState) {
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 contentPadding = PaddingValues(top = insets.calculateTopPadding() + 12.dp)) {
                 item {
-                    if (preview.freshRestore) {
+                    if (preview.freshRestore && preview.source == Source.BACKUP) {
                         Text(pluralStringResource(Res.plurals.transfer_restore_count, added, added))
                         Hint(stringResource(Res.string.transfer_restore_groups))
                     } else {
                         Text(stringResource(preview.source.labelResource))
-                        Hint(stringResource(Res.string.transfer_import_summary, added, skipped, preview.rejected.size))
+                        Hint(stringResource(Res.string.transfer_import_summary, added, skipped, rejected))
                     }
                     if (preview.source == Source.JSON || preview.source == Source.CSV) {
                         Hint(stringResource(Res.string.account_file_preview_warning))
@@ -80,7 +81,7 @@ internal fun ImportScreen(state: AuthixState) {
                 }
             }
             ErrorText(state.error)
-            if (preview.freshRestore) Primary(stringResource(Res.string.transfer_next), state.busy, state::confirmImport)
+            if (preview.canRestore) Primary(stringResource(Res.string.transfer_next), state.busy, state::confirmImport)
             else if (added > 0) Primary(pluralStringResource(Res.plurals.transfer_import_count, added, added), state.busy, state::confirmImport)
             else TextButton(cancel, state::back, Modifier.fillMaxWidth())
         }

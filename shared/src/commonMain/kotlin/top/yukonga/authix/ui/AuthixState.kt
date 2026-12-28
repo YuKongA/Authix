@@ -338,7 +338,7 @@ class AuthixState(
         when (page) {
             Page.CREATE, Page.RESTORE_SETUP -> {
                 val initial = if (page == Page.CREATE) emptyList() else {
-                    val current = preview?.takeIf { it.freshRestore } ?: throw TransferFailure(TransferFailure.Reason.PREVIEW_REQUIRED)
+                    val current = preview?.takeIf { it.canRestore } ?: throw TransferFailure(TransferFailure.Reason.PREVIEW_REQUIRED)
                     current.rows.map { it.account }
                 }
                 repository.save(initial, createWith = access)
@@ -613,7 +613,10 @@ class AuthixState(
     internal fun confirmImport() {
         if (busy || page != Page.IMPORT) return
         val current = preview ?: return
-        if (current.freshRestore) return go(Page.RESTORE_SETUP)
+        if (current.freshRestore) {
+            if (current.canRestore) go(Page.RESTORE_SETUP)
+            return
+        }
         try {
             update(current.merge(accounts, conflicts))
         } catch (failure: TransferFailure) {

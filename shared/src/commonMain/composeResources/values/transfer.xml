@@ -35,7 +35,7 @@
     <string name="transfer_source_backup">Encrypted Authix backup</string>
     <string name="transfer_source_google">Google Authenticator</string>
     <string name="transfer_source_qr">Standard QR code</string>
-    <string name="transfer_import_summary">To import: %1$d · Skipped: %2$d · Unsupported: %3$d\nExisting accounts won’t be overwritten.</string>
+    <string name="transfer_import_summary">To import: %1$d · Skipped: %2$d · Invalid or unsupported: %3$d\nExisting accounts won’t be overwritten.</string>
     <string name="transfer_code_details">%1$s · %2$d digits · %3$d s</string>
     <string name="transfer_new">New account</string>
     <string name="transfer_duplicate">Duplicate · Skipped</string>
