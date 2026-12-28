@@ -2,7 +2,11 @@ package top.yukonga.authix.security
 
 import top.yukonga.authix.vault.DeviceKey
 
+enum class DeviceBinding { READY, UNAVAILABLE, INVALIDATED }
+
 interface DeviceUnlock : DeviceKey {
+    val available: Boolean
+    suspend fun bindingStatus(): DeviceBinding
     suspend fun removeKey()
 }
 

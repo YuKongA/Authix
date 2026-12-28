@@ -8,6 +8,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import top.yukonga.authix.security.AndroidPreferences
+import top.yukonga.authix.security.DeviceBinding
 import top.yukonga.authix.security.DeviceUnlock
 import top.yukonga.authix.storage.AtomicVaultFile
 import top.yukonga.authix.ui.AuthixApp
@@ -26,6 +27,8 @@ class AccountFlowTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         var copied = ""
         val device = object : DeviceUnlock {
+            override val available = false
+            override suspend fun bindingStatus() = DeviceBinding.UNAVAILABLE
             override suspend fun removeKey(): Unit = error("Unexpected device use")
             override suspend fun wrap(key: ByteArray, aad: ByteArray): ByteArray = error("Unexpected device use")
             override suspend fun unwrap(wrapped: ByteArray, aad: ByteArray): ByteArray = error("Unexpected device use")
