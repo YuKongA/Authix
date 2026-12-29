@@ -19,18 +19,21 @@ import top.yukonga.authix.transfer.backup.BackupV1
 import top.yukonga.authix.transfer.plain.AccountFiles
 import top.yukonga.authix.transfer.plain.AccountFormat
 import top.yukonga.authix.ui.AuthixState
-import java.awt.FileDialog
-import java.awt.Frame
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.time.LocalDate
 
+interface DesktopFilePicker {
+    suspend fun openFile(title: String, extensions: List<String>? = null): File?
+    suspend fun saveFile(title: String, suggestedName: String, extension: String): File?
+}
+
 class DesktopTransfers(
     private val scope: CoroutineScope,
     private val stateProvider: () -> AuthixState,
-    private val ownerFrame: () -> Frame? = { null },
+    private val pickerProvider: () -> DesktopFilePicker? = { null },
 ) : TransferHost {
     override val supportsCamera: Boolean = false
 
@@ -38,32 +41,32 @@ class DesktopTransfers(
     val isPickerActive: Boolean get() = pickerGeneration == stateProvider().epoch
 
     override fun openBackup() {
-        launchOpenDialog("Open Backup") { file ->
+        launchOpenDialog("Open Backup", extensions = null) { file ->
             BackupInput { readBoundedDocument(BackupV1.MAX_BYTES) { FileInputStream(file) } }
         }
     }
 
     override fun createBackup() {
-        launchSaveDialog("Save Backup", "Authix-${LocalDate.now()}.authix") { file ->
+        launchSaveDialog("Save Backup", "Authix-${LocalDate.now()}", "authix") { file ->
             BackupOutput { data -> writeFileVerified(file, data, encrypted = true) }
         }
     }
 
     override fun openAccounts() {
-        launchOpenDialog("Import Accounts") { file ->
+        launchOpenDialog("Import Accounts", extensions = null) { file ->
             AccountInput { readBoundedDocument(AccountFiles.MAX_BYTES) { FileInputStream(file) } }
         }
     }
 
     override fun createAccounts(format: AccountFormat) {
-        val filename = "Authix-${LocalDate.now()}.${format.name.lowercase()}"
-        launchSaveDialog("Export Accounts", filename) { file ->
+        val ext = format.name.lowercase()
+        launchSaveDialog("Export Accounts", "Authix-${LocalDate.now()}", ext) { file ->
             AccountOutput(format) { data -> writeFileVerified(file, data, encrypted = false) }
         }
     }
 
     override fun chooseImage() {
-        launchOpenDialog("Choose QR Image") { file ->
+        launchOpenDialog("Choose QR Image", listOf("png", "jpg", "jpeg", "webp", "bmp", "gif")) { file ->
             ImageInput {
                 val data = readBoundedDocument(16 * 1024 * 1024) { FileInputStream(file) }
                 try {
@@ -86,41 +89,45 @@ class DesktopTransfers(
     @Composable
     override fun Camera() = Unit
 
-    private fun launchOpenDialog(title: String, toSelectedFile: (File) -> SelectedFile) {
+    private fun launchOpenDialog(
+        title: String,
+        extensions: List<String>?,
+        toSelectedFile: (File) -> SelectedFile,
+    ) {
+        if (pickerGeneration != null) return
+        val picker = pickerProvider() ?: return
         val state = stateProvider()
         val request = state.epoch
         pickerGeneration = request
         scope.launch {
-            val selected = withContext(Dispatchers.IO) {
-                val dialog = FileDialog(ownerFrame(), title, FileDialog.LOAD)
-                dialog.isVisible = true
-                val dir = dialog.directory
-                val name = dialog.file
-                dialog.dispose()
-                if (dir != null && name != null) File(dir, name) else null
+            val selected = try {
+                picker.openFile(title, extensions)
+            } finally {
+                if (pickerGeneration == request) pickerGeneration = null
             }
-            pickerGeneration = null
             if (selected != null) {
                 state.selectedFile(request, toSelectedFile(selected))
             }
         }
     }
 
-    private fun launchSaveDialog(title: String, defaultName: String, toSelectedFile: (File) -> SelectedFile) {
+    private fun launchSaveDialog(
+        title: String,
+        suggestedName: String,
+        extension: String,
+        toSelectedFile: (File) -> SelectedFile,
+    ) {
+        if (pickerGeneration != null) return
+        val picker = pickerProvider() ?: return
         val state = stateProvider()
         val request = state.epoch
         pickerGeneration = request
         scope.launch {
-            val selected = withContext(Dispatchers.IO) {
-                val dialog = FileDialog(ownerFrame(), title, FileDialog.SAVE)
-                dialog.file = defaultName
-                dialog.isVisible = true
-                val dir = dialog.directory
-                val name = dialog.file
-                dialog.dispose()
-                if (dir != null && name != null) File(dir, name) else null
+            val selected = try {
+                picker.saveFile(title, suggestedName, extension)
+            } finally {
+                if (pickerGeneration == request) pickerGeneration = null
             }
-            pickerGeneration = null
             if (selected != null) {
                 state.selectedFile(request, toSelectedFile(selected))
             }

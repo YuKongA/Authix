@@ -6,11 +6,10 @@ import kotlinx.coroutines.launch
 import top.yukonga.authix.storage.AtomicVaultFile
 import top.yukonga.authix.ui.AuthixState
 import top.yukonga.authix.vault.VaultStore
-import java.awt.Frame
 
 class DesktopAppController(
     private val scope: CoroutineScope,
-    ownerFrame: () -> Frame? = { null },
+    filePicker: () -> DesktopFilePicker? = { null },
 ) {
     private val dataDir = DesktopStorage.dataDirectory()
     private val store = VaultStore(AtomicVaultFile(dataDir))
@@ -24,7 +23,7 @@ class DesktopAppController(
         automaticKey = DesktopAutomaticKey(dataDir),
         clipboard = clipboard,
     )
-    val transfers = DesktopTransfers(scope, { state }, ownerFrame)
+    val transfers = DesktopTransfers(scope, { state }, filePicker)
 
     init {
         state.start()

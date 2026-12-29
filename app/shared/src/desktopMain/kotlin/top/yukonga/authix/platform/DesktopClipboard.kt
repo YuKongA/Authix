@@ -5,26 +5,36 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import top.yukonga.authix.ui.CodeClipboard
-import java.awt.Toolkit
-import java.awt.datatransfer.DataFlavor
-import java.awt.datatransfer.StringSelection
+
+interface DesktopClipboardBridge {
+    suspend fun writeText(text: String)
+    suspend fun readText(): String?
+}
 
 class DesktopClipboard(private val scope: CoroutineScope) : CodeClipboard {
+    @Volatile
+    private var bridge: DesktopClipboardBridge? = null
     private var copiedValue: String? = null
     private var expiry = 0L
     private var timer: Job? = null
 
+    fun attach(bridge: DesktopClipboardBridge?) {
+        this.bridge = bridge
+    }
+
     override fun copy(code: String) {
-        try {
-            val clipboard = Toolkit.getDefaultToolkit().systemClipboard
-            clipboard.setContents(StringSelection(code), null)
-        } catch (_: Exception) {
-            // Ignore clipboard errors in headless or restricted desktop sessions.
-        }
+        val target = bridge
         copiedValue = code
         expiry = elapsedMillis() + 30_000L
         timer?.cancel()
         timer = scope.launch {
+            if (target != null) {
+                try {
+                    target.writeText(code)
+                } catch (_: Exception) {
+                    // Ignore clipboard errors in headless or restricted desktop sessions.
+                }
+            }
             delay(30_000L)
             clearExpired()
         }
@@ -34,16 +44,15 @@ class DesktopClipboard(private val scope: CoroutineScope) : CodeClipboard {
         val expected = copiedValue ?: return
         if (elapsedMillis() < expiry) return
         copiedValue = null
-        try {
-            val clipboard = Toolkit.getDefaultToolkit().systemClipboard
-            if (clipboard.isDataFlavorAvailable(DataFlavor.stringFlavor)) {
-                val current = clipboard.getData(DataFlavor.stringFlavor) as? String
-                if (current == expected) {
-                    clipboard.setContents(StringSelection(""), null)
+        val target = bridge ?: return
+        scope.launch {
+            try {
+                if (copiedValue == null && target.readText() == expected) {
+                    target.writeText("")
                 }
+            } catch (_: Exception) {
+                // Ignore clipboard errors in headless or restricted desktop sessions.
             }
-        } catch (_: Exception) {
-            // Ignore clipboard errors in headless or restricted desktop sessions.
         }
     }
 
