@@ -53,7 +53,7 @@ class ApplePreferences(
         }
 
     override var tapToCopy: Boolean
-        get() = getBool("authix.tapToCopy", false)
+        get() = getBool("authix.tapToCopy", true)
         set(value) {
             defaults.setBool(value, forKey = "authix.tapToCopy")
         }

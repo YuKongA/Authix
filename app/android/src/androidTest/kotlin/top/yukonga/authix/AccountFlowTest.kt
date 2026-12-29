@@ -51,7 +51,7 @@ class AccountFlowTest {
             override var lockDelay = 30_000L
             override var autoPrompt = true
             override var crossAxisInterception = true
-            override var tapToCopy = false
+            override var tapToCopy = true
         }
         val state = AuthixState(scope, VaultStore(AtomicVaultFile(dir)), { 0L }, prefs, device) { copied = it }
         try {
@@ -166,15 +166,22 @@ class AccountFlowTest {
         compose.onNodeWithText(label(Res.string.save)).performScrollTo().performClick()
         awaitText("AccountTest")
         compose.onNodeWithText("AccountTest").performClick()
-        compose.waitForIdle()
-        assertEquals("", copied)
+        compose.waitUntil(5_000) { copied.isNotEmpty() }
+        assertEquals(6, copied.length)
+        copied = ""
         settingsTab.performClick()
         compose.onNodeWithText(label(Res.string.tap_to_copy)).performScrollTo().performClick()
         accountsTab.performClick()
         awaitText("AccountTest")
         compose.onNodeWithText("AccountTest").performClick()
-        compose.waitUntil(5_000) { copied.isNotEmpty() }
-        assertEquals(6, copied.length)
+        awaitText(label(Res.string.account_delete))
+        assertEquals("", copied)
+        compose.onNodeWithContentDescription(label(Res.string.back)).performClick()
+        awaitText("AccountTest")
+        settingsTab.performClick()
+        compose.onNodeWithText(label(Res.string.tap_to_copy)).performScrollTo().performClick()
+        accountsTab.performClick()
+        awaitText("AccountTest")
         // Losing window focus (e.g. notification shade) keeps normal pages visible; pausing hides them.
         compose.runOnIdle { state.windowFocusChanged(focused = false, systemUi = false) }
         compose.onNodeWithText("AccountTest", useUnmergedTree = true).assertIsDisplayed()

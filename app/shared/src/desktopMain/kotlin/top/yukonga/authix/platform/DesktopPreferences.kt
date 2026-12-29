@@ -77,7 +77,7 @@ class DesktopPreferences(directory: File = DesktopStorage.configDirectory()) : P
         set(value) = setBoolean("showNextCode", value)
 
     override var tapToCopy: Boolean
-        get() = getBoolean("tapToCopy", false)
+        get() = getBoolean("tapToCopy", true)
         set(value) = setBoolean("tapToCopy", value)
 
     override var autoPrompt: Boolean

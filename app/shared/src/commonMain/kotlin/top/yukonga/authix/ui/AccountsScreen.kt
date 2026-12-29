@@ -439,13 +439,17 @@ private fun CodeList(
                             }
                         }
                         .semantics {
-                            if (copyEnabled) onClick(label = copyCode, action = null)
-                            onLongClick(label = manage, action = null)
+                            if (copyEnabled) {
+                                onClick(label = copyCode, action = null)
+                                onLongClick(label = manage, action = null)
+                            } else {
+                                onClick(label = manage, action = null)
+                            }
                         },
                     insideMargin = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-                    onClick = if (copyEnabled) ({ if (active) state.copy(account) }) else null,
-                    onLongPress = { if (active) state.edit(account.id) },
-                    showIndication = copyEnabled,
+                    onClick = { if (active) if (copyEnabled) state.copy(account) else state.edit(account.id) },
+                    onLongPress = if (copyEnabled) ({ if (active) state.edit(account.id) }) else null,
+                    showIndication = true,
                 ) {
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = 46.dp),

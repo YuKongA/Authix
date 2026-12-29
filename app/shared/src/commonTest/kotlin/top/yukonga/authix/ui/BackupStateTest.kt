@@ -51,7 +51,7 @@ class BackupStateTest {
         override var allowScreenshots = false
         override var showEditSecret = false
         override var showNextCode = false
-        override var tapToCopy = false
+        override var tapToCopy = true
     }
     private class TestFile : VaultFile {
         var contents: ByteArray? = null
@@ -674,12 +674,12 @@ class BackupStateTest {
         assertFalse(state.draft?.revealSecret == true)
     }
 
-    @Test fun tapToCopyDefaultsOffAndGatesClipboardAccess() = runTest {
+    @Test fun tapToCopyDefaultsOnAndGatesClipboardAccess() = runTest {
         var copied: String? = null
         val state = AuthixState(this, VaultStore(TestFile()), { 0L }, preferences, autoKey) { copied = it }
         suspend fun settle() { coroutineContext[Job]!!.children.toList().joinAll() }
-        assertFalse(state.tapToCopy)
-        assertFalse(preferences.tapToCopy)
+        assertTrue(state.tapToCopy)
+        assertTrue(preferences.tapToCopy)
 
         state.resume()
         state.start()
@@ -692,13 +692,6 @@ class BackupStateTest {
 
         state.copy(account)
         settle()
-        assertNull(copied)
-
-        state.changeTapToCopy(true)
-        assertTrue(state.tapToCopy)
-        assertTrue(preferences.tapToCopy)
-        state.copy(account)
-        settle()
         assertEquals(6, assertNotNull(copied).length)
 
         copied = null
@@ -708,5 +701,12 @@ class BackupStateTest {
         state.copy(account)
         settle()
         assertNull(copied)
+
+        state.changeTapToCopy(true)
+        assertTrue(state.tapToCopy)
+        assertTrue(preferences.tapToCopy)
+        state.copy(account)
+        settle()
+        assertEquals(6, assertNotNull(copied).length)
     }
 }

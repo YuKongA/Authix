@@ -89,11 +89,12 @@ class DesktopPlatformTest {
         val dir = Files.createTempDirectory("authix-prefs-test").toFile()
         try {
             val first = DesktopPreferences(dir)
+            assertTrue(first.tapToCopy)
             first.appearance = Appearance.DARK
             first.blur = false
             first.smoothCorners = false
             first.showNextCode = true
-            first.tapToCopy = true
+            first.tapToCopy = false
             first.lockDelay = 30_000L
 
             val second = DesktopPreferences(dir)
@@ -101,7 +102,7 @@ class DesktopPlatformTest {
             assertFalse(second.blur)
             assertFalse(second.smoothCorners)
             assertTrue(second.showNextCode)
-            assertTrue(second.tapToCopy)
+            assertFalse(second.tapToCopy)
             assertEquals(30_000L, second.lockDelay)
         } finally {
             dir.deleteRecursively()
