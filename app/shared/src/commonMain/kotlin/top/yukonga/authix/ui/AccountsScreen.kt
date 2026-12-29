@@ -43,6 +43,7 @@ import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -56,6 +57,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import kotlinx.coroutines.Dispatchers
@@ -131,6 +133,9 @@ internal fun AccountsScreen(state: AuthixState, transfers: TransferHost, add: Mo
             },
             tabs = { bars ->
                 if (interactive && groups.isNotEmpty()) {
+                    val tabsFloating by remember(list, scroll) {
+                        derivedStateOf { list.canScrollBackward || scroll.state.overscrollOffset < -1f }
+                    }
                     val all = stringResource(Res.string.account_all)
                     // Prefix every user group on collision, including groups already named “Group: All”.
                     val labels = if (all in groups) {
@@ -139,14 +144,34 @@ internal fun AccountsScreen(state: AuthixState, transfers: TransferHost, add: Mo
                             for (name in groups) add(stringResource(Res.string.group_name, name))
                         }
                     } else remember(groups, all) { listOf(all) + groups }
-                    // GlassScrollableTabRow owns its horizontalScroll and has no effect parameter.
+                    // GlassScrollableTabRow owns its horizontalScroll and draws shadows outside its layout box;
+                    // expand the clip bounds of overScrollHorizontal vertically so tab shadows are not clipped.
                     CompositionLocalProvider(LocalOverscrollFactory provides null) {
-                        GlassScrollableTabRow(
-                            tabs = labels, selectedIndex = selected, backdrop = bars,
-                            onSelect = { state.selectGroup(groups.getOrNull(it - 1)); list.requestScrollToItem(0) },
-                            modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 12.dp).overScrollHorizontal(),
-                            contentPadding = PaddingValues(horizontal = 16.dp),
-                        )
+                        val shadowPadding = 20.dp
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 6.dp, bottom = 12.dp)
+                                .layout { measurable, constraints ->
+                                    val pad = shadowPadding.roundToPx()
+                                    val placeable = measurable.measure(constraints.copy(minHeight = 0).offset(vertical = pad * 2))
+                                    val height = (placeable.height - pad * 2).coerceAtLeast(0)
+                                    layout(placeable.width, height) {
+                                        placeable.placeRelative(0, -pad)
+                                    }
+                                }
+                                .overScrollHorizontal()
+                                .padding(vertical = shadowPadding),
+                        ) {
+                            GlassScrollableTabRow(
+                                tabs = labels, selectedIndex = selected, backdrop = bars,
+                                onSelect = { state.selectGroup(groups.getOrNull(it - 1)); list.requestScrollToItem(0) },
+                                modifier = Modifier.fillMaxWidth(),
+                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                surfaceAlpha = if (tabsFloating) 1f else 0f,
+                                shadow = if (bars != null || tabsFloating) GlassShadows.Float else null,
+                            )
+                        }
                     }
                 }
             },
