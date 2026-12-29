@@ -42,7 +42,7 @@ includeBuild("build-logic")
 
 include(":core")
 
-listOf("shared", "android").forEach { name ->
+listOf("shared", "android", "desktop").forEach { name ->
     include(":$name")
     project(":$name").projectDir = file("app/$name")
 }
