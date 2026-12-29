@@ -52,6 +52,34 @@ class DesktopPlatformTest {
         assertFalse(matrix.pixels.any { it })
     }
 
+    @Test fun pureKotlinQrEncoderRoundTripsAcrossVersionsViaZxing() {
+        val payloads = listOf(
+            "Hi", // Version 1 (small, no alignment patterns)
+            "otpauth://totp/Example:user@example.com?secret=JBSWY3DPEHPK3PXP&issuer=Example", // Version 4-5
+            "otpauth://totp/LongService:${"u".repeat(180)}?secret=JBSWY3DPEHPK3PXP&algorithm=SHA512&digits=8&period=60", // Version 7+ (version info + multi-block)
+            "otpauth://totp/Large:${"x".repeat(450)}?secret=JBSWY3DPEHPK3PXP", // Version 10+ (16-bit byte length + multi-block)
+        )
+        for (payload in payloads) {
+            val matrix = DesktopQrImages.encode(payload)
+            val scale = 4
+            val side = matrix.side * scale
+            val image = BufferedImage(side, side, BufferedImage.TYPE_INT_RGB)
+            for (y in 0 until matrix.side) {
+                for (x in 0 until matrix.side) {
+                    val rgb = if (matrix.pixels[y * matrix.side + x]) Color.BLACK.rgb else Color.WHITE.rgb
+                    for (dy in 0 until scale) {
+                        for (dx in 0 until scale) {
+                            image.setRGB(x * scale + dx, y * scale + dy, rgb)
+                        }
+                    }
+                }
+            }
+            val output = ByteArrayOutputStream()
+            assertTrue(ImageIO.write(image, "png", output))
+            assertEquals(payload, DesktopQrImages.image(output.toByteArray()))
+        }
+    }
+
     @Test fun desktopQrRejectsInvalidImageBytes() {
         val failure = assertFailsWith<TransferFailure> { DesktopQrImages.image(byteArrayOf(1, 2, 3)) }
         assertEquals(TransferFailure.Reason.IMAGE_INVALID, failure.reason)

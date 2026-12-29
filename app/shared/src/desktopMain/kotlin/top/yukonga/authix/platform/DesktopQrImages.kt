@@ -1,7 +1,8 @@
 package top.yukonga.authix.platform
 
 import com.google.zxing.RGBLuminanceSource
-import top.yukonga.authix.qr.QrCodeEncoder
+import top.yukonga.authix.qr.QrCodeDecoder
+import top.yukonga.authix.qr.QrEncoder
 import top.yukonga.authix.transfer.QrMatrix
 import top.yukonga.authix.transfer.TransferFailure
 import top.yukonga.authix.transfer.TransferFailure.Reason
@@ -9,7 +10,7 @@ import java.io.ByteArrayInputStream
 import javax.imageio.ImageIO
 
 object DesktopQrImages {
-    fun encode(value: String): QrMatrix = QrCodeEncoder.encode(value)
+    fun encode(value: String): QrMatrix = QrEncoder.encode(value)
 
     fun image(data: ByteArray): String {
         val stream = ImageIO.createImageInputStream(ByteArrayInputStream(data))
@@ -41,7 +42,7 @@ object DesktopQrImages {
             val pixels = IntArray(w * h)
             try {
                 image.getRGB(0, 0, w, h, pixels, 0, w)
-                return QrCodeEncoder.decode(RGBLuminanceSource(w, h, pixels))
+                return QrCodeDecoder.decode(RGBLuminanceSource(w, h, pixels))
                     ?: throw TransferFailure(Reason.QR_NOT_FOUND)
             } finally {
                 pixels.fill(0)

@@ -8,9 +8,9 @@ import top.yukonga.authix.transfer.TransferFailure
 import top.yukonga.authix.transfer.TransferFailure.Reason
 
 internal object QrImages {
-    fun encode(value: String): QrMatrix = QrCodeEncoder.encode(value)
+    fun encode(value: String): QrMatrix = QrEncoder.encode(value)
 
-    fun decode(source: LuminanceSource): String? = QrCodeEncoder.decode(source)
+    fun decode(source: LuminanceSource): String? = QrCodeDecoder.decode(source)
 
     fun image(data: ByteArray): String {
         val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
