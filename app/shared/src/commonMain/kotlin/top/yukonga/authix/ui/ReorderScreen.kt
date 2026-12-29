@@ -256,7 +256,6 @@ internal fun ReorderScreen(state: AuthixState) {
             Modifier.widthIn(max = 640.dp).fillMaxSize()
                 .padding(bottom = padding.calculateBottomPadding()).consumeWindowInsets(padding)
                 .padding(horizontal = 12.dp).padding(bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             LazyColumn(
                 Modifier.weight(1f).pageScroll(bar),
@@ -367,7 +366,8 @@ internal fun ReorderScreen(state: AuthixState) {
                     }
                 }
             }
-            ErrorBanner(state.error)
+            ErrorBanner(state.error, Modifier.padding(top = 12.dp))
+            Spacer(Modifier.height(12.dp))
             TextButton(stringResource(if (state.busy) Res.string.working else Res.string.account_save_order),
                 { if (active && canSave) state.update(order) }, Modifier.fillMaxWidth(), enabled = canSave,
                 colors = ButtonDefaults.textButtonColorsPrimary())

@@ -59,7 +59,6 @@ internal fun IconPacksScreen(state: AuthixState, host: TransferHost) {
                 .consumeWindowInsets(padding)
                 .padding(horizontal = 12.dp)
                 .padding(bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             LazyColumn(
                 Modifier.weight(1f).pageScroll(bar),
@@ -73,7 +72,7 @@ internal fun IconPacksScreen(state: AuthixState, host: TransferHost) {
                 }
                 if (packs.isEmpty()) {
                     item(key = "icon-packs-empty") {
-                        Card(Modifier.fillMaxWidth()) {
+                        Card(Modifier.fillMaxWidth().animateItem()) {
                             Column(
                                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 20.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -148,7 +147,8 @@ internal fun IconPacksScreen(state: AuthixState, host: TransferHost) {
                     }
                 }
             }
-            ErrorBanner(state.error) { state.error = null }
+            ErrorBanner(state.error, Modifier.padding(top = 12.dp)) { state.error = null }
+            Spacer(Modifier.height(12.dp))
             TextButton(
                 text = stringResource(if (showWorking) Res.string.working else Res.string.import_icon_pack),
                 onClick = { if (active && !state.busy) host.openIconPack() },

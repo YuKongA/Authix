@@ -4,6 +4,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalOverscrollFactory
@@ -107,7 +108,7 @@ internal fun AccountsScreen(state: AuthixState, transfers: TransferHost, add: Mo
     // A keyed list preserves its visible account when a notice is inserted before it.
     LaunchedEffect(state.onAccounts, state.error, state.progress, state.fileWaiting) {
         if (state.onAccounts && (state.error != null || state.progress != null || state.fileWaiting)) {
-            list.scrollToItem(0)
+            list.animateScrollToItem(0)
         }
     }
     Box(Modifier.fillMaxSize()) {
@@ -188,9 +189,16 @@ internal fun AccountsScreen(state: AuthixState, transfers: TransferHost, add: Mo
                     active = interactive && !searching && state.onAccounts,
                     extraTop = if (groups.isNotEmpty()) 0.dp else 12.dp,
                     header = {
-                        if (state.fileWaiting) ResumeFile(state)
-                        if (state.progress != null) MigrationProgress(state, transfers)
-                        if (state.onAccounts) ErrorBanner(state.error) { state.error = null }
+                        AnimatedNoticeVisibility(visible = state.fileWaiting, label = "AccountsResumeFile") {
+                            ResumeFile(state, Modifier.padding(bottom = 12.dp))
+                        }
+                        AnimatedNoticeVisibility(visible = state.progress != null, label = "AccountsMigrationProgress") {
+                            MigrationProgress(state, transfers, Modifier.padding(bottom = 12.dp))
+                        }
+                        ErrorBanner(
+                            message = if (state.onAccounts) state.error else null,
+                            modifier = Modifier.padding(bottom = 12.dp),
+                        ) { state.error = null }
                     })
             }
         }
@@ -352,15 +360,21 @@ private fun SheetIcon(icon: VariableSymbol, size: Dp = 24.dp, weight: Float = ic
 }
 
 @Composable
-private fun MigrationProgress(state: AuthixState, transfers: TransferHost) {
+private fun MigrationProgress(state: AuthixState, transfers: TransferHost, modifier: Modifier = Modifier) {
     val batch = state.progress ?: return
+    val animatedProgress by animateFloatAsState(
+        targetValue = batch.received.toFloat() / batch.total.coerceAtLeast(1),
+        animationSpec = tween(durationMillis = 280, easing = NoticeEaseOut),
+        label = "migrationProgress",
+    )
     NoticeCard(
         tone = NoticeTone.INFO,
+        modifier = modifier,
         title = stringResource(Res.string.account_migration_progress, batch.received, batch.total),
         body = stringResource(Res.string.account_migration_hint),
     ) {
         LinearProgressIndicator(
-            progress = { batch.received.toFloat() / batch.total.coerceAtLeast(1) },
+            progress = { animatedProgress },
             modifier = Modifier.padding(top = 4.dp, bottom = 6.dp),
         )
         Row(
@@ -409,19 +423,20 @@ private fun CodeList(
     val copyCode = stringResource(Res.string.account_copy)
     val manage = stringResource(Res.string.account_manage)
     val extraBottom = if (header != null && LocalHomeInsets.current?.rail != null) 108.dp else 16.dp
-    val contentPadding = remember(padding, extraTop, extraBottom) {
+    val listBottomPadding = if (accounts.isNotEmpty()) (extraBottom - 12.dp).coerceAtLeast(0.dp) else extraBottom
+    val contentPadding = remember(padding, extraTop, listBottomPadding) {
         object : PaddingValues {
             override fun calculateLeftPadding(layoutDirection: LayoutDirection) = 12.dp
             override fun calculateRightPadding(layoutDirection: LayoutDirection) = 12.dp
             override fun calculateTopPadding() = padding.calculateTopPadding() + extraTop
-            override fun calculateBottomPadding() = padding.calculateBottomPadding() + extraBottom
+            override fun calculateBottomPadding() = padding.calculateBottomPadding() + listBottomPadding
         }
     }
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         val twoColumns = maxWidth >= 720.dp
         val columns = if (twoColumns) 2 else 1
         val maxContentWidth = if (twoColumns) 1040.dp else 720.dp
-        val emptyMinHeight = (maxHeight - contentPadding.calculateTopPadding() - contentPadding.calculateBottomPadding())
+        val emptyMinHeight = (maxHeight - padding.calculateTopPadding() - extraTop - padding.calculateBottomPadding() - extraBottom)
             .coerceAtLeast(240.dp)
         LazyVerticalGrid(
             columns = GridCells.Fixed(columns),
@@ -429,12 +444,12 @@ private fun CodeList(
             state = list,
             overscrollEffect = null,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.Top,
             contentPadding = contentPadding,
         ) {
-            if (header != null && (state.fileWaiting || state.progress != null || state.error != null)) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { header() }
+            if (header != null) {
+                item(key = "accounts-header", span = { GridItemSpan(maxLineSpan) }) {
+                    Column(Modifier.fillMaxWidth()) { header() }
                 }
             }
             if (accounts.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
@@ -448,7 +463,7 @@ private fun CodeList(
                 val otp = account.otp
                 val copyEnabled = state.tapToCopy
                 Card(
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
                         .pointerInput(active, account.id) {
                             awaitPointerEventScope {
                                 while (true) {

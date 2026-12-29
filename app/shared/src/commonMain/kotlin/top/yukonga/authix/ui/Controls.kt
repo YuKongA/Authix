@@ -1,5 +1,8 @@
 package top.yukonga.authix.ui
 
+import androidx.compose.animation.CapturedAnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -15,6 +18,7 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -73,22 +77,61 @@ fun AuthixMark(
 }
 
 @Composable
+internal fun SmoothSpacedColumn(
+    spacing: Dp,
+    modifier: Modifier = Modifier,
+    horizontalAlignment: Alignment.Horizontal = Alignment.Start,
+    content: @Composable () -> Unit,
+) {
+    Layout(content = content, modifier = modifier) { measurables, constraints ->
+        val spacingPx = spacing.roundToPx()
+        val childConstraints = constraints.copy(minWidth = 0, minHeight = 0)
+        val placeables = measurables.map { it.measure(childConstraints) }
+        var width = constraints.minWidth
+        val positions = IntArray(placeables.size)
+        var y = 0
+        var prevVisible = 0
+        for (index in placeables.indices) {
+            val placeable = placeables[index]
+            if (placeable.width > width) width = placeable.width
+            // Ramp each gap proportionally while a child expands from or shrinks to 0px.
+            y += minOf(prevVisible, placeable.height)
+            positions[index] = y
+            y += placeable.height
+            if (placeable.height > prevVisible) {
+                prevVisible = minOf(placeable.height, spacingPx)
+            }
+        }
+        val finalWidth = width.coerceIn(constraints.minWidth, constraints.maxWidth)
+        val finalHeight = y.coerceIn(constraints.minHeight, constraints.maxHeight)
+        layout(finalWidth, finalHeight) {
+            for (index in placeables.indices) {
+                val placeable = placeables[index]
+                val x = horizontalAlignment.align(placeable.width, finalWidth, layoutDirection)
+                placeable.placeRelative(x, positions[index])
+            }
+        }
+    }
+}
+
+@Composable
 internal fun Form(
     title: String,
     onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     maxWidth: Dp = 640.dp,
     contentPadding: PaddingValues = PaddingValues(12.dp),
-    content: @Composable ColumnScope.() -> Unit,
+    content: @Composable () -> Unit,
 ) {
     val scroll = rememberScrollState()
     val bar = MiuixScrollBehavior()
     GlassPage(title, scroll.canScrollBackward, modifier, onBack, scroll = bar) { insets ->
-        Column(
-            Modifier.widthIn(max = maxWidth).fillMaxSize().consumeWindowInsets(insets)
+        SmoothSpacedColumn(
+            spacing = 12.dp,
+            modifier = Modifier.widthIn(max = maxWidth).fillMaxSize().consumeWindowInsets(insets)
                 .imePadding().pageScroll(bar).verticalScroll(scroll, overscrollEffect = null)
                 .padding(insets).padding(contentPadding),
-            verticalArrangement = Arrangement.spacedBy(12.dp), content = content,
+            content = content,
         )
     }
 }
@@ -132,11 +175,16 @@ internal fun EditRow(
         }
     }
     val titleColor = if (enabled) colors.onSurface else colors.disabledOnSecondaryVariant
-    val valueColor = when {
+    val targetValueColor = when {
         hasError -> colors.error
         enabled -> colors.onSurface
         else -> colors.disabledOnSecondaryVariant
     }
+    val valueColor by animateColorAsState(
+        targetValue = targetValueColor,
+        animationSpec = tween(durationMillis = 180, easing = NoticeEaseOut),
+        label = "editRowValueColor",
+    )
     val placeholderColor = if (enabled) colors.onSurfaceVariantActions else colors.disabledOnSecondaryVariant
     val textStyle = MiuixTheme.textStyles.main.copy(textAlign = TextAlign.End, color = valueColor)
     val keyboardOptions = KeyboardOptions(
@@ -231,15 +279,21 @@ internal fun EditRow(
                 inputPlaceable.placeRelative(constraints.maxWidth - inputPlaceable.width, (height - inputPlaceable.height) / 2)
             }
         }
-        if (error != null) {
-            InlineError(error, Modifier.padding(top = 6.dp))
-        } else if (summary != null) {
-            Text(
-                text = summary,
-                modifier = Modifier.padding(top = 4.dp),
-                style = MiuixTheme.textStyles.body2,
-                color = if (enabled) colors.onSurfaceVariantSummary else colors.disabledOnSecondaryVariant,
-            )
+        InlineError(error, Modifier.padding(top = 6.dp))
+        CapturedAnimatedVisibility(
+            visible = error == null && summary != null,
+            enter = InlineNoticeEnterTransition,
+            exit = InlineNoticeExitTransition,
+            label = "EditRowSummary",
+        ) {
+            if (summary != null) {
+                Text(
+                    text = summary,
+                    modifier = Modifier.padding(top = 4.dp),
+                    style = MiuixTheme.textStyles.body2,
+                    color = if (enabled) colors.onSurfaceVariantSummary else colors.disabledOnSecondaryVariant,
+                )
+            }
         }
     }
 }

@@ -1,17 +1,42 @@
 package top.yukonga.authix.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.CapturedAnimatedVisibility
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -28,6 +53,158 @@ import top.yukonga.miuix.kmp.symbol.Symbol
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 internal enum class NoticeTone { INFO, WARNING, ERROR, SUCCESS, NEUTRAL }
+
+internal val NoticeEaseOut = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+
+internal val NoticeSizeSpec = spring<IntSize>(
+    dampingRatio = Spring.DampingRatioNoBouncy,
+    stiffness = Spring.StiffnessMediumLow,
+)
+
+private val NoticeColorSpec = tween<Color>(durationMillis = 220, easing = NoticeEaseOut)
+private val NoticeScaleOrigin = TransformOrigin(0.5f, 0.25f)
+
+internal val NoticeEnterTransition: EnterTransition =
+    fadeIn(tween(durationMillis = 220, easing = NoticeEaseOut)) +
+        expandVertically(
+            animationSpec = NoticeSizeSpec,
+            expandFrom = Alignment.Top,
+        ) +
+        scaleIn(
+            initialScale = 0.96f,
+            transformOrigin = NoticeScaleOrigin,
+            animationSpec = tween(durationMillis = 260, easing = NoticeEaseOut),
+        )
+
+internal val NoticeExitTransition: ExitTransition =
+    fadeOut(tween(durationMillis = 140, easing = NoticeEaseOut)) +
+        shrinkVertically(
+            animationSpec = tween(durationMillis = 180, easing = NoticeEaseOut),
+            shrinkTowards = Alignment.Top,
+        ) +
+        scaleOut(
+            targetScale = 0.96f,
+            transformOrigin = NoticeScaleOrigin,
+            animationSpec = tween(durationMillis = 160, easing = NoticeEaseOut),
+        )
+
+internal val InlineNoticeEnterTransition: EnterTransition =
+    fadeIn(tween(durationMillis = 180, easing = NoticeEaseOut)) +
+        expandVertically(
+            animationSpec = tween(durationMillis = 220, easing = NoticeEaseOut),
+            expandFrom = Alignment.Top,
+        )
+
+internal val InlineNoticeExitTransition: ExitTransition =
+    fadeOut(tween(durationMillis = 120, easing = NoticeEaseOut)) +
+        shrinkVertically(
+            animationSpec = tween(durationMillis = 160, easing = NoticeEaseOut),
+            shrinkTowards = Alignment.Top,
+        )
+
+@Composable
+internal fun rememberGateControlsEnterTransition(): EnterTransition {
+    val offsetPx = with(LocalDensity.current) { 16.dp.roundToPx() }
+    return remember(offsetPx) {
+        fadeIn(tween(durationMillis = 220, easing = NoticeEaseOut)) +
+            slideInVertically(
+                animationSpec = spring<IntOffset>(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMediumLow,
+                ),
+                initialOffsetY = { -offsetPx },
+            ) +
+            scaleIn(
+                animationSpec = tween(durationMillis = 260, easing = NoticeEaseOut),
+                initialScale = 0.97f,
+                transformOrigin = TransformOrigin(0.5f, 0f),
+            )
+    }
+}
+
+@Composable
+internal fun rememberGateControlsExitTransition(): ExitTransition {
+    val offsetPx = with(LocalDensity.current) { 10.dp.roundToPx() }
+    return remember(offsetPx) {
+        fadeOut(tween(durationMillis = 140, easing = NoticeEaseOut)) +
+            slideOutVertically(
+                animationSpec = tween(durationMillis = 160, easing = NoticeEaseOut),
+                targetOffsetY = { -offsetPx },
+            ) +
+            scaleOut(
+                animationSpec = tween(durationMillis = 150, easing = NoticeEaseOut),
+                targetScale = 0.97f,
+                transformOrigin = TransformOrigin(0.5f, 0f),
+            )
+    }
+}
+
+internal fun noticeSwapTransition(): ContentTransform = ContentTransform(
+    targetContentEnter = fadeIn(tween(durationMillis = 200, delayMillis = 40, easing = NoticeEaseOut)) +
+        scaleIn(
+            animationSpec = tween(durationMillis = 240, easing = NoticeEaseOut),
+            initialScale = 0.97f,
+            transformOrigin = NoticeScaleOrigin,
+        ),
+    initialContentExit = fadeOut(tween(durationMillis = 120, easing = NoticeEaseOut)) +
+        scaleOut(
+            animationSpec = tween(durationMillis = 140, easing = NoticeEaseOut),
+            targetScale = 0.97f,
+            transformOrigin = NoticeScaleOrigin,
+        ),
+    sizeTransform = SizeTransform(clip = true) { _, _ -> NoticeSizeSpec },
+)
+
+internal fun noticeEnterFromEmptyTransition(): ContentTransform = ContentTransform(
+    targetContentEnter = fadeIn(tween(durationMillis = 220, easing = NoticeEaseOut)) +
+        scaleIn(
+            animationSpec = tween(durationMillis = 260, easing = NoticeEaseOut),
+            initialScale = 0.96f,
+            transformOrigin = NoticeScaleOrigin,
+        ),
+    initialContentExit = ExitTransition.None,
+    sizeTransform = SizeTransform(clip = true) { _, _ -> NoticeSizeSpec },
+)
+
+internal fun noticeExitToEmptyTransition(): ContentTransform = ContentTransform(
+    targetContentEnter = EnterTransition.None,
+    initialContentExit = fadeOut(tween(durationMillis = 140, easing = NoticeEaseOut)) +
+        scaleOut(
+            animationSpec = tween(durationMillis = 160, easing = NoticeEaseOut),
+            targetScale = 0.96f,
+            transformOrigin = NoticeScaleOrigin,
+        ),
+    sizeTransform = SizeTransform(clip = true) { _, _ -> tween(durationMillis = 180, easing = NoticeEaseOut) },
+)
+
+private fun noticeCopyTransition(): ContentTransform = ContentTransform(
+    targetContentEnter = fadeIn(tween(durationMillis = 180, delayMillis = 40, easing = NoticeEaseOut)),
+    initialContentExit = fadeOut(tween(durationMillis = 120, easing = NoticeEaseOut)),
+    sizeTransform = SizeTransform(clip = true) { _, _ -> NoticeSizeSpec },
+)
+
+@Composable
+internal fun AnimatedNoticeVisibility(
+    visible: Boolean,
+    modifier: Modifier = Modifier,
+    label: String = "NoticeVisibility",
+    content: @Composable () -> Unit,
+) {
+    CapturedAnimatedVisibility(
+        visible = visible,
+        modifier = modifier,
+        enter = NoticeEnterTransition,
+        exit = NoticeExitTransition,
+        label = label,
+        content = content,
+    )
+}
+
+private data class NoticeCopy(
+    val title: String?,
+    val body: String?,
+    val detail: String?,
+)
 
 private class NoticePalette(
     val container: Color,
@@ -99,12 +276,16 @@ internal fun NoticeCard(
     content: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     val palette = tone.palette()
+    val containerColor by animateColorAsState(palette.container, NoticeColorSpec, label = "noticeContainer")
+    val titleColor by animateColorAsState(palette.title, NoticeColorSpec, label = "noticeTitle")
+    val bodyColor by animateColorAsState(palette.body, NoticeColorSpec, label = "noticeBody")
+    val detailColor by animateColorAsState(palette.detail, NoticeColorSpec, label = "noticeDetail")
     val cardModifier = modifier.fillMaxWidth().then(
         if (live) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier,
     )
     Card(
         modifier = cardModifier,
-        colors = CardDefaults.defaultColors(color = palette.container),
+        colors = CardDefaults.defaultColors(color = containerColor),
         insideMargin = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
     ) {
         Row(
@@ -112,27 +293,37 @@ internal fun NoticeCard(
             verticalAlignment = Alignment.Top,
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (title != null) {
-                    Text(
-                        title,
-                        style = MiuixTheme.textStyles.body1,
-                        fontWeight = FontWeight.SemiBold,
-                        color = palette.title,
-                    )
-                }
-                if (body != null) {
-                    Text(
-                        body,
-                        style = MiuixTheme.textStyles.body2,
-                        color = if (title == null) palette.title else palette.body,
-                    )
-                }
-                if (detail != null) {
-                    Text(
-                        detail,
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = palette.detail,
-                    )
+                if (title != null || body != null || detail != null) {
+                    AnimatedContent(
+                        targetState = NoticeCopy(title, body, detail),
+                        transitionSpec = { noticeCopyTransition() },
+                        label = "NoticeCardCopy",
+                    ) { copy ->
+                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if (copy.title != null) {
+                                Text(
+                                    copy.title,
+                                    style = MiuixTheme.textStyles.body1,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = titleColor,
+                                )
+                            }
+                            if (copy.body != null) {
+                                Text(
+                                    copy.body,
+                                    style = MiuixTheme.textStyles.body2,
+                                    color = if (copy.title == null) titleColor else bodyColor,
+                                )
+                            }
+                            if (copy.detail != null) {
+                                Text(
+                                    copy.detail,
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = detailColor,
+                                )
+                            }
+                        }
+                    }
                 }
                 if (content != null) {
                     Spacer(Modifier.height(4.dp))
@@ -148,7 +339,7 @@ internal fun NoticeCard(
                         MiuixIcons.Symbol.Close2,
                         stringResource(Res.string.dismiss),
                         Modifier.size(18.dp),
-                        tint = palette.detail,
+                        tint = detailColor,
                     )
                 }
             }
@@ -162,25 +353,43 @@ internal fun ErrorBanner(
     modifier: Modifier = Modifier,
     onDismiss: (() -> Unit)? = null,
 ) {
-    if (message == null) return
-    NoticeCard(
-        tone = NoticeTone.ERROR,
-        modifier = modifier,
-        body = errorMessage(message),
-        live = true,
-        onDismiss = onDismiss,
-    )
+    AnimatedNoticeVisibility(visible = message != null, label = "ErrorBanner") {
+        if (message != null) {
+            NoticeCard(
+                tone = NoticeTone.ERROR,
+                modifier = modifier,
+                body = errorMessage(message),
+                live = true,
+                onDismiss = onDismiss,
+            )
+        }
+    }
 }
 
 @Composable
 internal fun InlineError(message: StringResource?, modifier: Modifier = Modifier) {
-    if (message == null) return
-    Text(
-        errorMessage(message),
-        modifier.semantics { liveRegion = LiveRegionMode.Polite },
-        style = MiuixTheme.textStyles.footnote1,
-        color = MiuixTheme.colorScheme.error,
-    )
+    CapturedAnimatedVisibility(
+        visible = message != null,
+        enter = InlineNoticeEnterTransition,
+        exit = InlineNoticeExitTransition,
+        label = "InlineError",
+    ) {
+        if (message != null) {
+            AnimatedContent(
+                targetState = message,
+                modifier = modifier,
+                transitionSpec = { noticeCopyTransition() },
+                label = "InlineErrorText",
+            ) { target ->
+                Text(
+                    errorMessage(target),
+                    Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.error,
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -223,21 +432,29 @@ internal fun StatusCard(
 @Composable
 internal fun StatusTag(text: String, tone: NoticeTone, modifier: Modifier = Modifier) {
     val palette = tone.palette()
-    val textColor = when (tone) {
+    val targetTextColor = when (tone) {
         NoticeTone.NEUTRAL -> palette.detail
         NoticeTone.WARNING -> palette.title
         else -> palette.accent
     }
+    val containerColor by animateColorAsState(palette.container, NoticeColorSpec, label = "statusTagContainer")
+    val textColor by animateColorAsState(targetTextColor, NoticeColorSpec, label = "statusTagText")
     Box(
         modifier
-            .squircleSurface(palette.container, 8.dp)
+            .squircleSurface(containerColor, 8.dp)
             .padding(horizontal = 8.dp, vertical = 3.dp),
     ) {
-        Text(
-            text,
-            style = MiuixTheme.textStyles.footnote2,
-            fontWeight = FontWeight.Medium,
-            color = textColor,
-        )
+        AnimatedContent(
+            targetState = text,
+            transitionSpec = { noticeCopyTransition() },
+            label = "StatusTagText",
+        ) { label ->
+            Text(
+                label,
+                style = MiuixTheme.textStyles.footnote2,
+                fontWeight = FontWeight.Medium,
+                color = textColor,
+            )
+        }
     }
 }

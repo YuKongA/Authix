@@ -3,6 +3,7 @@ package top.yukonga.authix.ui.transfer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import top.yukonga.authix.resources.*
@@ -53,8 +54,10 @@ internal fun AccountExportScreen(page: Page, state: AuthixState, device: DeviceU
                     CheckboxPreference(title = stringResource(Res.string.account_file_acknowledge),
                         checked = confirmed, enabled = !state.busy, onCheckedChange = { confirmed = it })
                 }
-                if (confirmed) {
-                    Authorization(state, device, stringResource(Res.string.account_file_write_action, format.name), authorize = state::exportAccounts)
+                AnimatedNoticeVisibility(visible = confirmed, label = "ExportAuthorization") {
+                    SmoothSpacedColumn(spacing = 12.dp, modifier = Modifier.fillMaxWidth()) {
+                        Authorization(state, device, stringResource(Res.string.account_file_write_action, format.name), authorize = state::exportAccounts)
+                    }
                 }
             }
             Page.EXPORT_DONE -> {

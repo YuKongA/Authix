@@ -104,7 +104,6 @@ internal fun ImportScreen(state: AuthixState) {
             Modifier.widthIn(max = 720.dp).fillMaxSize()
                 .padding(bottom = insets.calculateBottomPadding()).consumeWindowInsets(insets)
                 .imePadding().padding(horizontal = 12.dp).padding(bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             LazyColumn(
                 Modifier.weight(1f).pageScroll(bar),
@@ -215,7 +214,8 @@ internal fun ImportScreen(state: AuthixState) {
                     }
                 }
             }
-            ErrorBanner(state.error)
+            ErrorBanner(state.error, Modifier.padding(top = 12.dp))
+            Spacer(Modifier.height(12.dp))
             if (preview.canRestore) Primary(stringResource(Res.string.transfer_next), !interactive, { if (interactive) state.confirmImport() })
             else if (added > 0) Primary(pluralStringResource(Res.plurals.transfer_import_count, added, added), !interactive, { if (interactive) state.confirmImport() })
             else TextButton(cancel, state::back, Modifier.fillMaxWidth())

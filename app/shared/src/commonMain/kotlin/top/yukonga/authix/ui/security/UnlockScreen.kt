@@ -1,10 +1,7 @@
 package top.yukonga.authix.ui.security
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.CapturedAnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -14,14 +11,13 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -47,58 +43,156 @@ import top.yukonga.miuix.kmp.utils.overScrollVertical
 @Composable
 internal fun UnlockScreen(page: Page, state: AuthixState, device: DeviceUnlock, host: TransferHost) {
     val skip = remember { ModalFocus() }
-    GateFrame(skip.background()) {
+    val interactive = state.display == AppDisplay.FOREGROUND
+    val showUnlockHint = page == Page.LOCKED && state.protection != Protection.AUTOMATIC
+    GateFrame(
+        modifier = skip.background(),
+        subtitle = if (showUnlockHint) ({ UnlockHint() }) else null,
+    ) {
         when (page) {
             Page.LOADING -> {
-                ErrorBanner(state.error)
-                if (state.error != null) Primary(stringResource(Res.string.retry), state.busy, state::start)
-            }
-            Page.CREATE -> if (state.fileWaiting) ResumeFile(state) else {
-                ProtectionOptions(page, state, device, skip)
-                PreferenceGroup(stringResource(Res.string.existing_accounts)) {
-                    ArrowPreference(stringResource(Res.string.restore_backup), onClick = host::openBackup, enabled = !state.busy)
-                    ArrowPreference(stringResource(Res.string.account_file_import), onClick = host::openAccounts, enabled = !state.busy)
+                val loadingError = state.error
+                CapturedAnimatedVisibility(
+                    visible = interactive && loadingError != null,
+                    enter = rememberGateControlsEnterTransition(),
+                    exit = rememberGateControlsExitTransition(),
+                    label = "LoadingControls",
+                ) {
+                    if (loadingError != null) {
+                        SmoothSpacedColumn(spacing = 12.dp, modifier = Modifier.fillMaxWidth()) {
+                            NoticeCard(NoticeTone.ERROR, body = errorMessage(loadingError), live = true)
+                            Primary(stringResource(Res.string.retry), state.busy, state::start)
+                        }
+                    }
                 }
             }
-            else -> {
-                val mode = state.protection
-                if (state.error == null && (mode == Protection.PASSWORD || state.binding == DeviceBinding.READY)) {
-                    UnlockHint()
+            Page.CREATE -> AnimatedContent(
+                targetState = state.fileWaiting,
+                modifier = Modifier.fillMaxWidth(),
+                transitionSpec = { noticeSwapTransition() },
+                label = "CreateGateMode",
+            ) { waiting ->
+                if (waiting) {
+                    ResumeFile(state)
+                } else {
+                    SmoothSpacedColumn(spacing = 12.dp, modifier = Modifier.fillMaxWidth()) {
+                        ProtectionOptions(page, state, device, skip)
+                        PreferenceGroup(stringResource(Res.string.existing_accounts)) {
+                            ArrowPreference(stringResource(Res.string.restore_backup), onClick = host::openBackup, enabled = !state.busy)
+                            ArrowPreference(stringResource(Res.string.account_file_import), onClick = host::openAccounts, enabled = !state.busy)
+                        }
+                    }
                 }
-                Authorization(state, device, stringResource(Res.string.unlock), state::unlock)
             }
+            else -> Authorization(state, device, stringResource(Res.string.unlock), state::unlock)
         }
     }
 }
 
 @Composable
 internal fun SystemGate(locked: Boolean) {
-    GateFrame(coveredPage) { if (locked) UnlockHint() }
+    GateFrame(coveredPage, subtitle = if (locked) ({ UnlockHint() }) else null)
 }
 
 @Composable
-private fun UnlockHint() {
-    Text(stringResource(Res.string.unlock_hint), style = MiuixTheme.textStyles.footnote1,
-        textAlign = TextAlign.Center, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+internal fun UnlockCurtain(locked: Boolean, modifier: Modifier = Modifier) {
+    GateFrame(
+        modifier = modifier.clearAndSetSemantics { },
+        subtitle = if (locked) ({ UnlockHint() }) else null,
+    )
 }
 
 @Composable
-private fun GateFrame(modifier: Modifier, content: @Composable () -> Unit) {
+internal fun UnlockHint(modifier: Modifier = Modifier) {
+    Text(
+        stringResource(Res.string.unlock_hint),
+        modifier.fillMaxWidth(),
+        style = MiuixTheme.textStyles.footnote1,
+        textAlign = TextAlign.Center,
+        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+    )
+}
+
+@Composable
+private fun GateFrame(
+    modifier: Modifier,
+    subtitle: (@Composable () -> Unit)? = null,
+    content: @Composable () -> Unit = {},
+) {
     val colors = MiuixTheme.colorScheme
     Scaffold(modifier = modifier, contentWindowInsets = safeInsets()) { padding ->
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
             listOf(lerp(colors.surface, colors.primary, .16f), colors.surface, colors.surface),
         )))
-        Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding().overScrollVertical(), Alignment.Center) {
-            Column(
-                Modifier.widthIn(max = 480.dp).fillMaxWidth()
-                    .verticalScroll(rememberScrollState(), overscrollEffect = null).padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                AuthixMark(size = 88.dp)
-                Text(stringResource(Res.string.app_name), fontWeight = FontWeight.SemiBold, fontSize = 34.sp)
-                content()
+        BoxWithConstraints(
+            Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding().overScrollVertical(),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            val viewportHeight = maxHeight
+            Layout(
+                modifier = Modifier
+                    .widthIn(max = 480.dp)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState(), overscrollEffect = null),
+                content = {
+                    SmoothSpacedColumn(
+                        spacing = 12.dp,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        AuthixMark(size = 88.dp)
+                        Text(stringResource(Res.string.app_name), fontWeight = FontWeight.SemiBold, fontSize = 34.sp)
+                        if (subtitle != null) subtitle()
+                    }
+                    SmoothSpacedColumn(
+                        spacing = 12.dp,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        content()
+                    }
+                },
+            ) { measurables, constraints ->
+                val viewportPx = viewportHeight.roundToPx()
+                val childConstraints = constraints.copy(minHeight = 0)
+                val hero = measurables[0].measure(childConstraints)
+                val body = measurables[1].measure(childConstraints)
+                val topPadding = 24.dp.roundToPx()
+                val bottomPadding = 24.dp.roundToPx()
+                val minGap = 24.dp.roundToPx()
+                val hasBody = body.height > 0
+                val minRequired = topPadding + hero.height + (if (hasBody) minGap + body.height else 0) + bottomPadding
+                if (minRequired <= viewportPx) {
+                    val freeSpace = viewportPx - minRequired
+                    val liftThreshold = 140.dp.roundToPx()
+                    val maxBottomLift = minOf((viewportPx * 0.08f).toInt(), 64.dp.roundToPx())
+                    val bottomLift = (((freeSpace - liftThreshold).coerceAtLeast(0)) * 0.35f).toInt()
+                        .coerceAtMost(maxBottomLift)
+                    val maxSpan = 580.dp.roundToPx()
+                    val preferredHeroY = (viewportPx * 0.19f).toInt().coerceAtLeast(topPadding)
+                    val bottomEdge = minOf(viewportPx - bottomPadding - bottomLift, preferredHeroY + maxSpan)
+                    val bodyY = if (hasBody) {
+                        (bottomEdge - body.height).coerceAtLeast(topPadding + hero.height + minGap)
+                    } else {
+                        bottomEdge
+                    }
+                    val spaceAboveBody = (bodyY - hero.height - minGap - topPadding).coerceAtLeast(0)
+                    val heroY = topPadding + minOf(
+                        (preferredHeroY - topPadding).coerceAtLeast(0),
+                        (spaceAboveBody * 0.45f).toInt(),
+                    )
+                    layout(maxOf(hero.width, body.width), viewportPx) {
+                        hero.placeRelative(0, heroY)
+                        if (hasBody) body.placeRelative(0, bodyY)
+                    }
+                } else {
+                    val heroY = topPadding
+                    val bodyY = heroY + hero.height + minGap
+                    layout(maxOf(hero.width, body.width), minRequired) {
+                        hero.placeRelative(0, heroY)
+                        if (hasBody) body.placeRelative(0, bodyY)
+                    }
+                }
             }
         }
     }
@@ -175,8 +269,6 @@ internal fun SettingsScreen(state: AuthixState, device: DeviceUnlock, host: Tran
     val listState = rememberLazyListState()
     val bar = MiuixScrollBehavior()
     val error = state.error
-    var shownError by remember { mutableStateOf(error) }
-    if (error != null) shownError = error
     LaunchedEffect(state.onSettings, error) {
         if (state.onSettings && error != null) listState.animateScrollToItem(0)
     }
@@ -200,17 +292,10 @@ internal fun SettingsScreen(state: AuthixState, device: DeviceUnlock, host: Tran
             ),
         ) {
             item(key = "settings-error") {
-                CapturedAnimatedVisibility(
-                    visible = state.onSettings && error != null,
-                    enter = fadeIn() + expandVertically(),
-                    exit = fadeOut() + shrinkVertically(),
-                ) {
-                    shownError?.let { message ->
-                        Box(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 4.dp)) {
-                            ErrorBanner(message) { state.error = null }
-                        }
-                    }
-                }
+                ErrorBanner(
+                    message = if (state.onSettings) error else null,
+                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 4.dp),
+                ) { state.error = null }
             }
 
             item(key = "security-title") {
