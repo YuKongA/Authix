@@ -1,8 +1,12 @@
 package top.yukonga.authix.ui
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -16,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -26,6 +31,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -35,6 +42,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import top.yukonga.authix.resources.*
 import top.yukonga.miuix.kmp.basic.*
@@ -43,71 +53,123 @@ import top.yukonga.miuix.kmp.icon.symbol.ArrowDown
 import top.yukonga.miuix.kmp.icon.symbol.Menu
 import top.yukonga.miuix.kmp.symbol.Symbol
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import kotlin.math.abs
 
 @Stable
 private class DragReorderState(
     private val listState: LazyListState,
+    private val scope: CoroutineScope,
     private val headerCount: Int,
     private val onMove: (id: String, toIndex: Int) -> Boolean,
     private val onSwapped: () -> Unit,
 ) {
     var draggedKey by mutableStateOf<String?>(null)
         private set
-    var dragOffsetY by mutableFloatStateOf(0f)
+    var draggedTopPx by mutableFloatStateOf(0f)
         private set
+    var settlingKey by mutableStateOf<String?>(null)
+        private set
+    var settlingOffset by mutableStateOf(Animatable(0f))
+        private set
+    private var settleJob: Job? = null
+    private var startItemOffsetPx = 0f
+    private var startPointerRootY = 0f
+    private var lastKnownItemOffset = 0
     private var pendingIndex: Int? = null
     val isDragging: Boolean get() = draggedKey != null
 
-    fun start(key: String) {
+    fun start(key: String, pointerRootY: Float): Boolean {
+        val current = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key } ?: return false
+        val carryOffset = if (settlingKey == key) settlingOffset.value else 0f
+        settleJob?.cancel()
+        settlingKey = null
         draggedKey = key
-        dragOffsetY = 0f
+        startItemOffsetPx = current.offset.toFloat() + carryOffset
+        startPointerRootY = pointerRootY
+        draggedTopPx = startItemOffsetPx
+        lastKnownItemOffset = current.offset
         pendingIndex = null
+        return true
     }
 
-    fun onDrag(deltaY: Float) {
+    fun updatePointer(pointerRootY: Float) {
         val key = draggedKey ?: return
-        dragOffsetY += deltaY
+        draggedTopPx = startItemOffsetPx + (pointerRootY - startPointerRootY)
         checkSwaps(key)
     }
 
+    fun currentTranslationY(key: String): Float {
+        val current = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }
+        if (current != null) lastKnownItemOffset = current.offset
+        return draggedTopPx - lastKnownItemOffset
+    }
+
     fun end() {
+        val key = draggedKey ?: return
+        val remaining = currentTranslationY(key)
         draggedKey = null
-        dragOffsetY = 0f
+        draggedTopPx = 0f
+        pendingIndex = null
+        if (abs(remaining) > 0.5f) {
+            settleJob?.cancel()
+            val anim = Animatable(remaining)
+            settlingOffset = anim
+            settlingKey = key
+            settleJob = scope.launch {
+                anim.animateTo(
+                    targetValue = 0f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMediumLow,
+                    ),
+                )
+                if (settlingKey == key) settlingKey = null
+            }
+        } else {
+            settleJob?.cancel()
+            settlingKey = null
+        }
+    }
+
+    fun cancel() {
+        settleJob?.cancel()
+        settlingKey = null
+        draggedKey = null
+        draggedTopPx = 0f
         pendingIndex = null
     }
 
     fun checkSwaps(key: String) {
         val visible = listState.layoutInfo.visibleItemsInfo
         val current = visible.firstOrNull { it.key == key } ?: return
+        lastKnownItemOffset = current.offset
         val expected = pendingIndex
         if (expected != null) {
-            // Wait until Compose commits the previous reorder to layoutInfo to avoid stale-index ping-pong.
+            // Wait until Compose commits the previous swap to layoutInfo to avoid stale-index ping-pong.
             if (current.index != expected) return
             pendingIndex = null
         }
-        val currentTop = current.offset + dragOffsetY
-        val currentCenter = currentTop + current.size / 2f
 
-        if (dragOffsetY > 0f) {
-            val next = visible.firstOrNull { it.index == current.index + 1 } ?: return
-            if (currentCenter > next.offset + next.size / 2f) {
-                val targetIndex = next.index - headerCount
-                if (onMove(key, targetIndex)) {
-                    pendingIndex = next.index
-                    dragOffsetY -= (next.offset + next.size - current.size - current.offset)
-                    onSwapped()
-                }
+        val currentCenter = draggedTopPx + current.size / 2f
+        val offsetFromSlot = draggedTopPx - current.offset
+        val neighbor = when {
+            offsetFromSlot > 0f -> visible.firstOrNull { it.index == current.index + 1 }
+                ?.takeIf { currentCenter > it.offset + it.size / 2f }
+            offsetFromSlot < 0f -> visible.firstOrNull { it.index == current.index - 1 && it.index >= headerCount }
+                ?.takeIf { currentCenter < it.offset + it.size / 2f }
+            else -> null
+        } ?: return
+
+        val firstIndex = listState.firstVisibleItemIndex
+        val firstOffset = listState.firstVisibleItemScrollOffset
+        val targetAccountIndex = neighbor.index - headerCount
+        if (onMove(key, targetAccountIndex)) {
+            // Keep LazyColumn anchored in place instead of jumping to follow the moved firstVisibleItem key.
+            if (firstIndex == current.index || firstIndex == neighbor.index) {
+                listState.requestScrollToItem(firstIndex, firstOffset)
             }
-        } else if (dragOffsetY < 0f) {
-            val prev = visible.firstOrNull { it.index == current.index - 1 && it.index >= headerCount } ?: return
-            if (currentCenter < prev.offset + prev.size / 2f) {
-                val targetIndex = prev.index - headerCount
-                if (onMove(key, targetIndex)) {
-                    pendingIndex = prev.index
-                    dragOffsetY -= (prev.offset - current.offset)
-                    onSwapped()
-                }
-            }
+            pendingIndex = neighbor.index
+            onSwapped()
         }
     }
 }
@@ -125,11 +187,13 @@ internal fun ReorderScreen(state: AuthixState) {
     }
     val order = if (active) state.order.also { snapshot.order = it } else snapshot.order
     val list = rememberLazyListState()
+    val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     val currentState by rememberUpdatedState(state)
-    val reorder = remember(list) {
+    val reorder = remember(list, scope) {
         DragReorderState(
             listState = list,
+            scope = scope,
             headerCount = 1,
             onMove = { id, to -> currentState.moveAccount(id, to) },
             onSwapped = { haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick) },
@@ -143,7 +207,7 @@ internal fun ReorderScreen(state: AuthixState) {
     val maxAutoScrollPerSecondPx = with(density) { 640.dp.toPx() }
 
     LaunchedEffect(active) {
-        if (!active && reorder.isDragging) reorder.end()
+        if (!active) reorder.cancel()
     }
 
     // Smooth edge auto-scrolling while holding a dragged card near the top or bottom edge.
@@ -159,7 +223,7 @@ internal fun ReorderScreen(state: AuthixState) {
             if (deltaSeconds <= 0f) continue
             val layout = list.layoutInfo
             val current = layout.visibleItemsInfo.firstOrNull { it.key == key } ?: continue
-            val top = current.offset + reorder.dragOffsetY
+            val top = reorder.draggedTopPx
             val bottom = top + current.size
             val topTrigger = layout.viewportStartOffset + topEdgeOffsetPx + autoScrollZonePx
             val bottomTrigger = layout.viewportEndOffset - autoScrollZonePx
@@ -176,7 +240,7 @@ internal fun ReorderScreen(state: AuthixState) {
             }
             if (scrollDelta != 0f) {
                 val consumed = list.scrollBy(scrollDelta)
-                if (consumed != 0f) reorder.onDrag(consumed)
+                if (consumed != 0f) reorder.checkSwaps(key)
             }
         }
     }
@@ -197,6 +261,7 @@ internal fun ReorderScreen(state: AuthixState) {
             LazyColumn(
                 Modifier.weight(1f).pageScroll(bar),
                 list,
+                userScrollEnabled = !reorder.isDragging,
                 overscrollEffect = null,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(top = padding.calculateTopPadding() + 12.dp, bottom = 4.dp),
@@ -213,6 +278,7 @@ internal fun ReorderScreen(state: AuthixState) {
                     val canMoveUp = canEdit && index > 0
                     val canMoveDown = canEdit && index < order.lastIndex
                     val dragging = reorder.draggedKey == id
+                    val settling = !dragging && reorder.settlingKey == id
                     val colors = MiuixTheme.colorScheme
                     val cardColor by animateColorAsState(
                         targetValue = if (dragging) lerp(colors.surfaceContainer, colors.primary, .14f) else colors.surfaceContainer,
@@ -225,13 +291,17 @@ internal fun ReorderScreen(state: AuthixState) {
                         label = "reorderHandleTint",
                     )
                     val canDrag by rememberUpdatedState(active && !state.busy)
-                    val itemModifier = if (dragging) {
-                        Modifier
+                    var handleCoords by remember(id) { mutableStateOf<LayoutCoordinates?>(null) }
+                    val itemModifier = when {
+                        dragging -> Modifier
                             .fillMaxWidth()
                             .zIndex(1f)
-                            .graphicsLayer { translationY = reorder.dragOffsetY }
-                    } else {
-                        Modifier
+                            .graphicsLayer { translationY = reorder.currentTranslationY(id) }
+                        settling -> Modifier
+                            .fillMaxWidth()
+                            .zIndex(1f)
+                            .graphicsLayer { translationY = reorder.settlingOffset.value }
+                        else -> Modifier
                             .fillMaxWidth()
                             .animateItem()
                     }
@@ -255,32 +325,35 @@ internal fun ReorderScreen(state: AuthixState) {
                             Box(
                                 modifier = Modifier
                                     .size(48.dp)
+                                    .onGloballyPositioned { handleCoords = it }
                                     .pointerInput(id) {
-                                        detectDragGestures(
-                                            onDragStart = {
-                                                if (!canDrag) return@detectDragGestures
-                                                reorder.start(id)
-                                                haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
-                                            },
-                                            onDragEnd = {
-                                                if (reorder.draggedKey == id) {
-                                                    reorder.end()
-                                                    haptics.performHapticFeedback(HapticFeedbackType.GestureEnd)
-                                                }
-                                            },
-                                            onDragCancel = {
-                                                if (reorder.draggedKey == id) {
-                                                    reorder.end()
-                                                    haptics.performHapticFeedback(HapticFeedbackType.GestureEnd)
-                                                }
-                                            },
-                                            onDrag = { change, dragAmount ->
-                                                if (reorder.draggedKey == id) {
+                                        awaitEachGesture {
+                                            val down = awaitFirstDown(requireUnconsumed = false)
+                                            if (!canDrag) return@awaitEachGesture
+                                            val coords = handleCoords?.takeIf { it.isAttached } ?: return@awaitEachGesture
+                                            // Claim the gesture on down before LazyColumn/topBar touch-slop starts.
+                                            down.consume()
+                                            if (!reorder.start(id, coords.localToRoot(down.position).y)) return@awaitEachGesture
+                                            haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+                                            try {
+                                                while (true) {
+                                                    val event = awaitPointerEvent()
+                                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                                    if (!change.pressed) {
+                                                        change.consume()
+                                                        break
+                                                    }
                                                     change.consume()
-                                                    reorder.onDrag(dragAmount.y)
+                                                    val liveCoords = handleCoords?.takeIf { it.isAttached } ?: continue
+                                                    reorder.updatePointer(liveCoords.localToRoot(change.position).y)
                                                 }
-                                            },
-                                        )
+                                            } finally {
+                                                if (reorder.draggedKey == id) {
+                                                    reorder.end()
+                                                    haptics.performHapticFeedback(HapticFeedbackType.GestureEnd)
+                                                }
+                                            }
+                                        }
                                     },
                                 contentAlignment = Alignment.Center,
                             ) {
