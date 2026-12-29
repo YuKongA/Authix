@@ -1,4 +1,3 @@
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -6,7 +5,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -52,6 +50,7 @@ import top.yukonga.authix.resources.Res
 import top.yukonga.authix.resources.app_name
 import top.yukonga.authix.resources.mark
 import top.yukonga.authix.ui.AuthixContent
+import top.yukonga.authix.ui.AuthixMark
 import top.yukonga.authix.ui.AuthixTheme
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -140,10 +139,9 @@ fun main(args: Array<String>) = nucleusApplication(args) {
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Spacer(Modifier.width(10.dp))
-                            Image(
-                                painter = painterResource(Res.drawable.mark),
+                            AuthixMark(
+                                size = 18.dp,
                                 contentDescription = appTitle,
-                                modifier = Modifier.size(18.dp),
                             )
                             Spacer(Modifier.width(8.dp))
                             Text(

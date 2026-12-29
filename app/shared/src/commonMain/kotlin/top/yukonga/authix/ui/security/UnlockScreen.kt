@@ -1,6 +1,5 @@
 package top.yukonga.authix.ui.security
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -20,7 +19,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import top.yukonga.authix.resources.*
 import top.yukonga.authix.security.DeviceBinding
@@ -90,7 +88,7 @@ private fun GateFrame(modifier: Modifier, content: @Composable () -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Image(painterResource(Res.drawable.mark), null, Modifier.size(88.dp))
+                AuthixMark(size = 88.dp)
                 Text(stringResource(Res.string.app_name), fontWeight = FontWeight.SemiBold, fontSize = 34.sp)
                 content()
             }

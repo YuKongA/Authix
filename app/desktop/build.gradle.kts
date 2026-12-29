@@ -54,9 +54,14 @@ nucleus.application {
 
         macOS {
             bundleID = ProjectConfig.PACKAGE_NAME
+            iconFile = project.file("resources/macos/icon.icns")
+        }
+        linux {
+            iconFile = project.file("resources/linux/icon.png")
         }
         windows {
             dirChooser = true
+            iconFile = project.file("resources/windows/icon.ico")
             msi {
                 perMachine = false
             }

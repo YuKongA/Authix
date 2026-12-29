@@ -13,7 +13,6 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -62,7 +61,6 @@ import androidx.compose.ui.util.lerp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import top.yukonga.authix.accounts.Account
@@ -162,7 +160,7 @@ internal fun AccountsScreen(state: AuthixState, transfers: TransferHost, add: Mo
         ) { padding ->
             if (!interactive && accounts.isNotEmpty()) {
                 Box(Modifier.fillMaxSize().padding(padding), Alignment.Center) {
-                    Image(painterResource(Res.drawable.mark), null, Modifier.size(88.dp))
+                    AuthixMark(size = 88.dp)
                 }
             } else {
                 CodeList(filtered, state, list, padding, Modifier.pageScroll(scroll),

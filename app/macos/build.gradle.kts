@@ -36,6 +36,7 @@ compose.desktop {
             copyright = "Copyright © 2026 YuKongA"
             macOS {
                 bundleID = ProjectConfig.PACKAGE_NAME
+                iconFile = project.file("../desktop/resources/macos/icon.icns")
             }
         }
     }
