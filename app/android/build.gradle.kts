@@ -15,19 +15,23 @@ val localProperties = providers.fileContents(layout.settingsDirectory.file("loca
 fun signingProperty(name: String) = localProperties.map { it.getProperty(name) }
     .orElse(providers.environmentVariable(name))
 
-val keystorePath = signingProperty("KEYSTORE_PATH").orNull
-val keystorePwd = signingProperty("KEYSTORE_PASS").orNull
-val signingAlias = signingProperty("KEY_ALIAS").orNull
-val signingPassword = signingProperty("KEY_PASSWORD").orNull
+val keystoreFile = signingProperty("KEYSTORE_PATH").orNull?.takeIf { it.isNotBlank() }?.let(rootProject::file)
+val keystorePwd = signingProperty("KEYSTORE_PASS").orNull?.takeIf { it.isNotBlank() }
+val signingAlias = signingProperty("KEY_ALIAS").orNull?.takeIf { it.isNotBlank() }
+val signingPassword = signingProperty("KEY_PASSWORD").orNull?.takeIf { it.isNotBlank() }
+val hasReleaseSigning = keystoreFile != null &&
+    keystorePwd != null &&
+    signingAlias != null &&
+    signingPassword != null
 
 android {
     defaultConfig {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
-    if (keystorePath != null) {
+    if (keystoreFile != null && keystorePwd != null && signingAlias != null && signingPassword != null) {
         signingConfigs {
             create("release") {
-                storeFile = file(keystorePath)
+                storeFile = keystoreFile
                 storePassword = keystorePwd
                 keyAlias = signingAlias
                 keyPassword = signingPassword
@@ -41,10 +45,10 @@ android {
             optimization.enable = true
             vcsInfo.include = false
             proguardFiles("proguard-rules.pro")
-            if (keystorePath != null) signingConfig = signingConfigs.getByName("release")
+            if (hasReleaseSigning) signingConfig = signingConfigs.getByName("release")
         }
         debug {
-            if (keystorePath != null) signingConfig = signingConfigs.getByName("release")
+            if (hasReleaseSigning) signingConfig = signingConfigs.getByName("release")
         }
     }
     dependenciesInfo {

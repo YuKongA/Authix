@@ -1,0 +1,233 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+    paths-ignore:
+      - "README.md"
+      - "LICENSE"
+      - "docs/**"
+  pull_request:
+    branches:
+      - main
+    paths-ignore:
+      - "README.md"
+      - "LICENSE"
+      - "docs/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+jobs:
+  check:
+    name: Test & Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup JDK
+        uses: actions/setup-java@v6
+        with:
+          distribution: "zulu"
+          java-version: "21"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Run tests, lint, and debug builds
+        run: >-
+          ./gradlew --continue
+          :core:desktopTest
+          :core:linuxX64Test
+          :core:compileKotlinMingwX64
+          :shared:desktopTest
+          :shared:testAndroidHostTest
+          :desktop:desktopJar
+          :android:assembleDebug
+          :android:lintDebug
+
+      - name: Upload check reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: check-reports
+          path: |
+            core/build/test-results/
+            app/shared/build/test-results/
+            app/android/build/reports/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  android:
+    name: Build Android Release
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup JDK
+        uses: actions/setup-java@v6
+        with:
+          distribution: "zulu"
+          java-version: "21"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Decode Android signing key
+        shell: bash
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          KEY_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
+          ALIAS: ${{ secrets.ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [[ -z "$SIGNING_KEY" || -z "$KEY_STORE_PASSWORD" || -z "$ALIAS" || -z "$KEY_PASSWORD" ]]; then
+            echo "::error::Missing Android signing secrets (SIGNING_KEY, KEY_STORE_PASSWORD, ALIAS, KEY_PASSWORD)."
+            exit 1
+          fi
+          umask 077
+          printf '%s' "$SIGNING_KEY" | base64 --decode > "$RUNNER_TEMP/keystore.jks"
+
+      - name: Build signed Release APK
+        run: ./gradlew :android:assembleRelease
+        env:
+          KEYSTORE_PATH: "${{ runner.temp }}/keystore.jks"
+          KEYSTORE_PASS: ${{ secrets.KEY_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+
+      - name: Verify and prepare APK
+        shell: bash
+        run: |
+          shopt -s nullglob
+          apks=(app/android/build/outputs/apk/release/*.apk)
+          if [[ ${#apks[@]} -ne 1 ]]; then
+            echo "::error::Expected 1 release APK, found ${#apks[@]}."
+            exit 1
+          fi
+          apksigner_path="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          if [[ -z "$apksigner_path" ]]; then
+            echo "::error::apksigner not found under ANDROID_HOME."
+            exit 1
+          fi
+          "$apksigner_path" verify "${apks[0]}"
+          mv "${apks[0]}" Authix-android-universal.apk
+
+      - name: Upload Android Release APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: Authix-android-universal.apk
+          path: Authix-android-universal.apk
+          archive: false
+
+  desktop:
+    name: Build Desktop (${{ matrix.platform }})
+    if: github.event_name != 'pull_request'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: linux-x64
+            artifact-name: Authix-linux-x64-graalvm-app
+          - os: ubuntu-24.04-arm
+            platform: linux-arm64
+            artifact-name: Authix-linux-arm64-graalvm-app
+          - os: windows-latest
+            platform: windows-x64
+            artifact-name: Authix-windows-x64-graalvm-app
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup JDK
+        uses: actions/setup-java@v6
+        with:
+          distribution: "zulu"
+          java-version: "21"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Setup MSVC
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Install patchelf
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y patchelf
+
+      - name: Build GraalVM Native Image (${{ matrix.platform }})
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: ./gradlew :desktop:createGraalvmNativeDistributable
+
+      - name: Rename ${{ matrix.platform }} artifact
+        shell: bash
+        run: mv app/desktop/build/compose/binaries/main/graalvm-app/Authix "${{ matrix.artifact-name }}"
+
+      - name: Upload Desktop (${{ matrix.platform }}) artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.artifact-name }}
+          path: ${{ matrix.artifact-name }}
+          archive: true
+
+  release:
+    name: Create Draft Release
+    needs: [check, android, desktop]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Download release artifacts
+        uses: actions/download-artifact@v8
+        with:
+          path: ${{ runner.temp }}/artifacts
+
+      - name: Package release assets
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/release"
+          cp "$RUNNER_TEMP/artifacts/Authix-android-universal.apk/Authix-android-universal.apk" "$RUNNER_TEMP/release/"
+          for name in Authix-linux-x64-graalvm-app Authix-linux-arm64-graalvm-app Authix-windows-x64-graalvm-app; do
+            ( cd "$RUNNER_TEMP/artifacts" && zip -r -y "$RUNNER_TEMP/release/$name.zip" "$name" )
+          done
+
+      - name: Create Draft GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh release create "$GITHUB_REF_NAME"
+          "$RUNNER_TEMP/release/"*
+          --repo "$GITHUB_REPOSITORY"
+          --draft
+          --verify-tag
+          --title "$GITHUB_REF_NAME"
+          --generate-notes
