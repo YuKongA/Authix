@@ -129,6 +129,7 @@ internal fun HomePager(state: AuthixState, device: DeviceUnlock, transfers: Tran
     )
 
     val safe = safeInsets()
+    val aligned = remember(safe) { safe.union(WindowInsets(top = GlassNavigationRailDefaults.MinTopInset)) }
     val adaptive = LocalAdaptiveLayout.current ?: AdaptiveLayout(isWideLayout(), expandRail = false)
     val wide = adaptive.wide
     val railState = rememberGlassNavigationRailState(initialExpanded = adaptive.expandRail)
@@ -148,11 +149,14 @@ internal fun HomePager(state: AuthixState, device: DeviceUnlock, transfers: Tran
         contentWindowInsets = WindowInsets(0),
         bottomBar = {
             if (!wide) {
-                val insets = safe.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom).union(WindowInsets(bottom = 24.dp))
-                Box(Modifier.fillMaxWidth().windowInsetsPadding(insets).padding(horizontal = 24.dp), Alignment.BottomCenter) {
+                Box(Modifier.fillMaxWidth().padding(horizontal = 24.dp), Alignment.BottomCenter) {
                     GlassNavigationBar(
-                        items = items, selectedIndex = selected, onSelect = select, backdrop = backdrop,
-                        modifier = navigation.widthIn(max = 300.dp), defaultWindowInsetsPadding = false,
+                        items = items,
+                        selectedIndex = selected,
+                        onSelect = select,
+                        backdrop = backdrop,
+                        modifier = navigation.widthIn(max = 300.dp),
+                        capsuleMaxWidth = GlassNavigationBarDefaults.maxWidth(items.size),
                         trailingAction = if (selected == HomeTab.ACCOUNTS.ordinal) {
                             {
                                 AddAccountBarAction(add, backdrop) {
@@ -195,7 +199,8 @@ internal fun HomePager(state: AuthixState, device: DeviceUnlock, transfers: Tran
         if (rail != null) {
             GlassNavigationRail(
                 items = items, selectedIndex = selected, onSelect = select, backdrop = backdrop, state = rail,
-                modifier = navigation.windowInsetsPadding(safe), defaultWindowInsetsPadding = false,
+                modifier = navigation.windowInsetsPadding(aligned.exclude(WindowInsets(bottom = GlassNavigationRailDefaults.Margin))),
+                defaultWindowInsetsPadding = false,
                 expandContentDescription = stringResource(Res.string.expand_rail),
                 collapseContentDescription = stringResource(Res.string.collapse_rail),
             )

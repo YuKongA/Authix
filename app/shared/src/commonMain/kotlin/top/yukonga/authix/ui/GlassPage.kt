@@ -24,6 +24,7 @@ import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.glass.GlassNavigationRailDefaults
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
@@ -99,6 +100,7 @@ internal fun GlassPage(
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val safe = safeInsets()
+    val aligned = remember(safe) { safe.union(WindowInsets(top = GlassNavigationRailDefaults.MinTopInset)) }
     val home = LocalHomeInsets.current
     val rail = home?.rail
     val horizontal = (if (rail == null) safe else safe.add(home)).only(WindowInsetsSides.Horizontal)
@@ -121,7 +123,10 @@ internal fun GlassPage(
                 backdrop = body,
                 progressiveBlur = body != null,
                 defaultWindowInsetsPadding = false,
-                contentModifier = barModifier.windowInsetsPadding(horizontal).windowInsetsPadding(safe.only(WindowInsetsSides.Top)),
+                contentModifier = barModifier
+                    .windowInsetsPadding(horizontal)
+                    .windowInsetsPadding(aligned.only(WindowInsetsSides.Top))
+                    .consumeWindowInsets(WindowInsets.systemBars.only(WindowInsetsSides.Top)),
                 navigationIcon = {
                     if (onBack != null) GlassBackButton(backLabel, onBack)
                 },

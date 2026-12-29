@@ -205,7 +205,9 @@ internal fun AccountsScreen(state: AuthixState, transfers: TransferHost, add: Mo
                 val results = rememberLazyGridState()
                 val resultBounce = remember { mutableFloatStateOf(0f) }
                 val hasSearchContent = remember { mutableStateOf(false) }
-                val top = safe.only(WindowInsetsSides.Top)
+                val top = remember(safe) {
+                    safe.union(WindowInsets(top = GlassNavigationRailDefaults.MinTopInset)).only(WindowInsetsSides.Top)
+                }
                 val bottom = (if (home == null) safe else safe.union(home)).only(WindowInsetsSides.Bottom)
                 val searchResultExtraTop = 12.dp
                 val searchBarSpace = GlassSearchOverlayDefaults.BarHeight + GlassSearchOverlayDefaults.VerticalPadding * 2
@@ -226,7 +228,7 @@ internal fun AccountsScreen(state: AuthixState, transfers: TransferHost, add: Mo
                         }
                     },
                 ) { query ->
-                    // rc06 keeps the result slot composed until the exit animation has finished.
+                    // GlassSearchOverlay keeps the result slot composed until the exit animation has finished.
                     DisposableEffect(search) {
                         onDispose { search.finishExit(returnFocus = !search.visible && state.onAccounts) }
                     }
@@ -281,6 +283,7 @@ internal fun AddAccountBarAction(focus: ModalFocus, backdrop: LayerBackdrop?, on
         material = GlassNavigationBarDefaults.material(),
         stroke = GlassNavigationBarDefaults.stroke(),
         shadow = GlassShadows.Float,
+        fill = MiuixTheme.colorScheme.surfaceContainer,
         modifier = Modifier.focusRequester(focus.trigger).onFocusChanged { focused = it.isFocused }
             .then(if (showFocusRing) Modifier.border(2.dp, MiuixTheme.colorScheme.onSurface, CircleShape) else Modifier),
     ) {
