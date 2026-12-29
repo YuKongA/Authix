@@ -36,6 +36,10 @@ internal class AndroidPreferences(context: Context) : Preferences {
         get() = values.getBoolean("showNextCode", false)
         set(value) { values.edit { putBoolean("showNextCode", value) } }
 
+    override var showIcons: Boolean
+        get() = values.getBoolean("showIcons", false)
+        set(value) { values.edit { putBoolean("showIcons", value) } }
+
     override var tapToCopy: Boolean
         get() = values.getBoolean("tapToCopy", true)
         set(value) { values.edit { putBoolean("tapToCopy", value) } }

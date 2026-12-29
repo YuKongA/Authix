@@ -107,7 +107,7 @@ fun AuthixContent(
         val page = state.page
         val interactive = state.display == AppDisplay.FOREGROUND
         // Only these pages have safe content to keep behind a system window.
-        if (!interactive && page != Page.HOME &&
+        if (!interactive && page != Page.HOME && page != Page.ICON_PACKS &&
             page != Page.BACKUP_START && page != Page.EXPORT_START
         ) {
             SystemGate(locked = page == Page.LOCKED)
@@ -176,6 +176,7 @@ private fun Destination(page: Page, state: AuthixState, device: DeviceUnlock, tr
         Page.QR_AUTH, Page.QR -> ExportQrScreen(page, state, device, transfers)
         Page.EDIT -> AccountEditor(state)
         Page.REORDER -> ReorderScreen(state)
+        Page.ICON_PACKS -> IconPacksScreen(state, transfers)
         Page.ENABLE, Page.PASSWORD, Page.REMOVE_LOCK -> SecurityScreen(page, state, device)
     }
 }

@@ -18,10 +18,12 @@ import platform.UniformTypeIdentifiers.UTType
 import platform.UniformTypeIdentifiers.UTTypeImage
 import platform.UniformTypeIdentifiers.UTTypeItem
 import platform.darwin.NSObject
+import top.yukonga.authix.icons.IconPackParser
 import top.yukonga.authix.transfer.AccountInput
 import top.yukonga.authix.transfer.AccountOutput
 import top.yukonga.authix.transfer.BackupInput
 import top.yukonga.authix.transfer.BackupOutput
+import top.yukonga.authix.transfer.IconPackInput
 import top.yukonga.authix.transfer.ImageInput
 import top.yukonga.authix.transfer.QrMatrix
 import top.yukonga.authix.transfer.SelectedFile
@@ -70,6 +72,12 @@ class IosTransfers(
             onFailed = { AccountOutput(format) { throw TransferFailure(Reason.ACCOUNT_FILE_WRITE) } },
         ) { url ->
             AccountOutput(format) { data -> AppleStorage.writeVerifiedFile(url, data, encrypted = false) }
+        }
+    }
+
+    override fun openIconPack() {
+        presentOpenPicker(listOf(UTTypeItem)) { url ->
+            IconPackInput { AppleStorage.readBoundedFile(url, IconPackParser.MAX_PACK_BYTES) }
         }
     }
 

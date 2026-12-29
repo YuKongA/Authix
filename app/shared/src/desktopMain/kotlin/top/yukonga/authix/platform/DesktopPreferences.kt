@@ -76,6 +76,10 @@ class DesktopPreferences(directory: File = DesktopStorage.configDirectory()) : P
         get() = getBoolean("showNextCode", false)
         set(value) = setBoolean("showNextCode", value)
 
+    override var showIcons: Boolean
+        get() = getBoolean("showIcons", false)
+        set(value) = setBoolean("showIcons", value)
+
     override var tapToCopy: Boolean
         get() = getBoolean("tapToCopy", true)
         set(value) = setBoolean("tapToCopy", value)

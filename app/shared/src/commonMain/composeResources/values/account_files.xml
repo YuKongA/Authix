@@ -1,6 +1,6 @@
 <resources>
     <string name="account_file_import">Import from file</string>
-    <string name="account_file_import_hint">Bitwarden, Aegis, 2FAS, and other export files</string>
+    <string name="account_file_import_hint">Bitwarden, Aegis, 2FAS, and other formats</string>
     <string name="account_file_export">Export accounts</string>
     <string name="account_file_export_hint">Unencrypted JSON, CSV, or TXT</string>
     <string name="account_file_json">JSON</string>

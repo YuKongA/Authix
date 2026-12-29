@@ -51,6 +51,7 @@ class BackupStateTest {
         override var allowScreenshots = false
         override var showEditSecret = false
         override var showNextCode = false
+        override var showIcons = false
         override var tapToCopy = true
     }
     private class TestFile : VaultFile {

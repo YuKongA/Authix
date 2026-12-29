@@ -1,15 +1,23 @@
 package top.yukonga.authix.ui.security
 
+import androidx.compose.animation.CapturedAnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -112,28 +120,49 @@ private val modes = Appearance.entries.map {
     }
 }
 
-@Composable
-private fun DevicePreference(state: AuthixState, device: DeviceUnlock, configured: Boolean) {
-    val available = remember(device) { device.available }
+private fun MutableList<CardItem>.addDevicePreference(state: AuthixState, device: DeviceUnlock, configured: Boolean) {
+    val available = device.available
     val status = state.binding
     if (configured && status != DeviceBinding.READY) {
         val invalid = status == DeviceBinding.INVALIDATED
-        val summary = when {
-            status == null -> stringResource(Res.string.device_check)
-            !invalid -> stringResource(Res.string.device_fallback)
-            !available -> stringResource(Res.string.device_rebind_after_lock)
-            else -> stringResource(Res.string.device_rebind_hint)
-        }
-        ArrowPreference(stringResource(if (invalid) Res.string.device_rebind else Res.string.device_unlock), summary = summary,
-            enabled = invalid && available && !state.busy, onClick = { state.go(Page.ENABLE) })
-        if (status != null) {
-            ArrowPreference(stringResource(Res.string.device_remove), summary = stringResource(Res.string.device_keep_password), enabled = !state.busy,
-                onClick = { state.disable(device) })
-        }
+        add(
+            CardItem("deviceRebind") {
+                val summary = when {
+                    status == null -> stringResource(Res.string.device_check)
+                    !invalid -> stringResource(Res.string.device_fallback)
+                    !available -> stringResource(Res.string.device_rebind_after_lock)
+                    else -> stringResource(Res.string.device_rebind_hint)
+                }
+                ArrowPreference(
+                    title = stringResource(if (invalid) Res.string.device_rebind else Res.string.device_unlock),
+                    summary = summary,
+                    enabled = invalid && available && !state.busy,
+                    onClick = { state.go(Page.ENABLE) },
+                )
+            },
+        )
+        add(
+            CardItem("deviceRemove", visible = status != null) {
+                ArrowPreference(
+                    title = stringResource(Res.string.device_remove),
+                    summary = stringResource(Res.string.device_keep_password),
+                    enabled = !state.busy,
+                    onClick = { state.disable(device) },
+                )
+            },
+        )
     } else {
-        SwitchPreference(configured && available, { if (it) state.go(Page.ENABLE) else state.disable(device) }, stringResource(Res.string.device_unlock),
-            summary = stringResource(if (available) Res.string.device_unlock_hint else Res.string.device_lock_needed),
-            enabled = available && !state.busy)
+        add(
+            CardItem("deviceUnlock") {
+                SwitchPreference(
+                    checked = configured && available,
+                    onCheckedChange = { if (it) state.go(Page.ENABLE) else state.disable(device) },
+                    title = stringResource(Res.string.device_unlock),
+                    summary = stringResource(if (available) Res.string.device_unlock_hint else Res.string.device_lock_needed),
+                    enabled = available && !state.busy,
+                )
+            },
+        )
     }
 }
 
@@ -142,72 +171,267 @@ internal fun SettingsScreen(state: AuthixState, device: DeviceUnlock, host: Tran
     val mode = state.protection ?: return
     val scene = LocalPageBackdrop.current
     val shaders = isRuntimeShaderSupported()
-    Form(
-        stringResource(Res.string.settings),
-        maxWidth = 840.dp,
-        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 12.dp),
-    ) {
-        PreferenceGroup(stringResource(Res.string.security)) {
-            if (mode == Protection.AUTOMATIC) {
-                ArrowPreference(stringResource(Res.string.enable_app_lock), summary = stringResource(Res.string.lock_off_hint), onClick = { state.go(Page.LOCK_SETUP) })
-            } else {
-                if (mode.hasPassword) {
-                    DevicePreference(state, device, mode.hasDevice)
+    val screenshotProtectionSupported = LocalScreenshotProtectionSupported.current
+    val listState = rememberLazyListState()
+    val bar = MiuixScrollBehavior()
+    val error = state.error
+    var shownError by remember { mutableStateOf(error) }
+    if (error != null) shownError = error
+    LaunchedEffect(state.onSettings, error) {
+        if (state.onSettings && error != null) listState.animateScrollToItem(0)
+    }
+    GlassPage(
+        title = stringResource(Res.string.settings),
+        scrolled = listState.canScrollBackward,
+        scroll = bar,
+    ) { insets ->
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .widthIn(max = 840.dp)
+                .fillMaxSize()
+                .consumeWindowInsets(insets)
+                .imePadding()
+                .pageScroll(bar),
+            overscrollEffect = null,
+            contentPadding = PaddingValues(
+                top = insets.calculateTopPadding() + 4.dp,
+                bottom = insets.calculateBottomPadding() + 12.dp,
+            ),
+        ) {
+            item(key = "settings-error") {
+                CapturedAnimatedVisibility(
+                    visible = state.onSettings && error != null,
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically(),
+                ) {
+                    shownError?.let { message ->
+                        Box(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 4.dp)) {
+                            ErrorBanner(message) { state.error = null }
+                        }
+                    }
                 }
-                ArrowPreference(stringResource(if (mode.hasPassword) Res.string.change_password else Res.string.add_password),
-                    summary = stringResource(if (mode.hasPassword) Res.string.change_password_summary else Res.string.add_password_hint),
-                    onClick = { state.go(Page.PASSWORD) }, enabled = !state.busy)
-                SwitchPreference(state.autoPrompt, state::changeAutoPrompt, stringResource(Res.string.auto_prompt),
-                    summary = stringResource(Res.string.auto_prompt_hint))
-                GlassDropdownPreference(
-                    title = stringResource(Res.string.lock_delay),
-                    summary = stringResource(Res.string.lock_delay_hint),
-                    items = delayLabels.map { stringResource(it) },
-                    selectedIndex = delays.indexOf(state.timeout).coerceAtLeast(0),
-                    backdrop = scene,
-                    onSelectedIndexChange = { state.setLockDelay(delays[it]) },
-                )
-                ArrowPreference(stringResource(Res.string.disable_app_lock), summary = stringResource(Res.string.disable_app_lock_hint),
-                    onClick = { state.go(Page.REMOVE_LOCK) }, enabled = !state.busy)
             }
-            if (LocalScreenshotProtectionSupported.current) {
-                SwitchPreference(state.allowScreenshots, state::changeAllowScreenshots, stringResource(Res.string.allow_screenshots),
-                    summary = stringResource(Res.string.allow_screenshots_hint))
+
+            item(key = "security-title") {
+                SmallTitle(stringResource(Res.string.security), insideMargin = PaddingValues(horizontal = 28.dp, vertical = 8.dp))
             }
-            SwitchPreference(state.showEditSecret, state::changeShowEditSecret, stringResource(Res.string.show_edit_secret),
-                summary = stringResource(Res.string.show_edit_secret_hint))
-        }
-        PreferenceGroup(stringResource(Res.string.data_management)) {
-            ArrowPreference(stringResource(Res.string.import_backup), summary = stringResource(Res.string.import_backup_hint), onClick = host::openBackup,
-                enabled = !state.busy && state.progress == null)
-            ArrowPreference(stringResource(Res.string.encrypted_backup), summary = stringResource(Res.string.encrypted_backup_hint), onClick = { state.go(Page.BACKUP_START) }, enabled = !state.busy)
-            ArrowPreference(stringResource(Res.string.account_file_import), summary = stringResource(Res.string.account_file_import_hint),
-                onClick = host::openAccounts, enabled = !state.busy && state.progress == null)
-            ArrowPreference(stringResource(Res.string.account_file_export), summary = stringResource(Res.string.account_file_export_hint),
-                onClick = { state.go(Page.EXPORT_START) }, enabled = !state.busy && state.accounts.isNotEmpty())
-        }
-        val error = state.error
-        if (state.onSettings && error != null) {
-            val notice = remember { BringIntoViewRequester() }
-            ErrorBanner(error, Modifier.bringIntoViewRequester(notice)) { state.error = null }
-            LaunchedEffect(error) { notice.bringIntoView() }
-        }
-        PreferenceGroup(stringResource(Res.string.general)) {
-            SwitchPreference(state.tapToCopy, state::changeTapToCopy, stringResource(Res.string.tap_to_copy),
-                summary = stringResource(Res.string.tap_to_copy_hint))
-            SwitchPreference(state.showNextCode, state::changeShowNextCode, stringResource(Res.string.show_next_code),
-                summary = stringResource(Res.string.show_next_code_hint))
-            SwitchPreference(state.crossAxisInterception, state::changeCrossAxisInterception, stringResource(Res.string.cross_axis_interception),
-                summary = stringResource(Res.string.cross_axis_interception_hint))
-        }
-        PreferenceGroup(stringResource(Res.string.appearance)) {
-            GlassDropdownPreference(
-                title = stringResource(Res.string.theme_mode), items = modes.map { stringResource(it) }, selectedIndex = state.appearance.ordinal,
-                onSelectedIndexChange = { state.theme(Appearance.entries[it]) }, backdrop = scene,
+            groupedCardItems(
+                keyPrefix = "security",
+                items = buildList {
+                    if (mode == Protection.AUTOMATIC) {
+                        add(
+                            CardItem("enableLock") {
+                                ArrowPreference(
+                                    title = stringResource(Res.string.enable_app_lock),
+                                    summary = stringResource(Res.string.lock_off_hint),
+                                    onClick = { state.go(Page.LOCK_SETUP) },
+                                )
+                            },
+                        )
+                    } else {
+                        if (mode.hasPassword) {
+                            addDevicePreference(state, device, mode.hasDevice)
+                        }
+                        add(
+                            CardItem("password") {
+                                ArrowPreference(
+                                    title = stringResource(if (mode.hasPassword) Res.string.change_password else Res.string.add_password),
+                                    summary = stringResource(if (mode.hasPassword) Res.string.change_password_summary else Res.string.add_password_hint),
+                                    onClick = { state.go(Page.PASSWORD) },
+                                    enabled = !state.busy,
+                                )
+                            },
+                        )
+                        add(
+                            CardItem("autoPrompt") {
+                                SwitchPreference(
+                                    checked = state.autoPrompt,
+                                    onCheckedChange = state::changeAutoPrompt,
+                                    title = stringResource(Res.string.auto_prompt),
+                                    summary = stringResource(Res.string.auto_prompt_hint),
+                                )
+                            },
+                        )
+                        add(
+                            CardItem("lockDelay") {
+                                GlassDropdownPreference(
+                                    title = stringResource(Res.string.lock_delay),
+                                    summary = stringResource(Res.string.lock_delay_hint),
+                                    items = delayLabels.map { stringResource(it) },
+                                    selectedIndex = delays.indexOf(state.timeout).coerceAtLeast(0),
+                                    backdrop = scene,
+                                    onSelectedIndexChange = { state.setLockDelay(delays[it]) },
+                                )
+                            },
+                        )
+                        add(
+                            CardItem("disableLock") {
+                                ArrowPreference(
+                                    title = stringResource(Res.string.disable_app_lock),
+                                    summary = stringResource(Res.string.disable_app_lock_hint),
+                                    onClick = { state.go(Page.REMOVE_LOCK) },
+                                    enabled = !state.busy,
+                                )
+                            },
+                        )
+                    }
+                    if (screenshotProtectionSupported) {
+                        add(
+                            CardItem("allowScreenshots") {
+                                SwitchPreference(
+                                    checked = state.allowScreenshots,
+                                    onCheckedChange = state::changeAllowScreenshots,
+                                    title = stringResource(Res.string.allow_screenshots),
+                                    summary = stringResource(Res.string.allow_screenshots_hint),
+                                )
+                            },
+                        )
+                    }
+                    add(
+                        CardItem("showEditSecret") {
+                            SwitchPreference(
+                                checked = state.showEditSecret,
+                                onCheckedChange = state::changeShowEditSecret,
+                                title = stringResource(Res.string.show_edit_secret),
+                                summary = stringResource(Res.string.show_edit_secret_hint),
+                            )
+                        },
+                    )
+                },
             )
-            val unavailable = if (shaders) null else stringResource(Res.string.effect_unavailable)
-            SwitchPreference(scene != null, state::changeBlur, stringResource(Res.string.background_blur), summary = unavailable, enabled = shaders)
-            SwitchPreference(isSquircleEnabled(), state::changeCorners, stringResource(Res.string.smooth_corners), summary = unavailable, enabled = shaders)
+
+            item(key = "data-title") {
+                SmallTitle(stringResource(Res.string.data_management), insideMargin = PaddingValues(horizontal = 28.dp, vertical = 8.dp))
+            }
+            groupedCardItems(
+                keyPrefix = "data",
+                items = listOf(
+                    CardItem("importBackup") {
+                        ArrowPreference(
+                            title = stringResource(Res.string.import_backup),
+                            summary = stringResource(Res.string.import_backup_hint),
+                            onClick = host::openBackup,
+                            enabled = !state.busy && state.progress == null,
+                        )
+                    },
+                    CardItem("encryptedBackup") {
+                        ArrowPreference(
+                            title = stringResource(Res.string.encrypted_backup),
+                            summary = stringResource(Res.string.encrypted_backup_hint),
+                            onClick = { state.go(Page.BACKUP_START) },
+                            enabled = !state.busy,
+                        )
+                    },
+                    CardItem("importAccounts") {
+                        ArrowPreference(
+                            title = stringResource(Res.string.account_file_import),
+                            summary = stringResource(Res.string.account_file_import_hint),
+                            onClick = host::openAccounts,
+                            enabled = !state.busy && state.progress == null,
+                        )
+                    },
+                    CardItem("exportAccounts") {
+                        ArrowPreference(
+                            title = stringResource(Res.string.account_file_export),
+                            summary = stringResource(Res.string.account_file_export_hint),
+                            onClick = { state.go(Page.EXPORT_START) },
+                            enabled = !state.busy && state.accounts.isNotEmpty(),
+                        )
+                    },
+                ),
+            )
+
+            item(key = "general-title") {
+                SmallTitle(stringResource(Res.string.general), insideMargin = PaddingValues(horizontal = 28.dp, vertical = 8.dp))
+            }
+            groupedCardItems(
+                keyPrefix = "general",
+                items = listOf(
+                    CardItem("tapToCopy") {
+                        SwitchPreference(
+                            checked = state.tapToCopy,
+                            onCheckedChange = state::changeTapToCopy,
+                            title = stringResource(Res.string.tap_to_copy),
+                            summary = stringResource(Res.string.tap_to_copy_hint),
+                        )
+                    },
+                    CardItem("showNextCode") {
+                        SwitchPreference(
+                            checked = state.showNextCode,
+                            onCheckedChange = state::changeShowNextCode,
+                            title = stringResource(Res.string.show_next_code),
+                            summary = stringResource(Res.string.show_next_code_hint),
+                        )
+                    },
+                    CardItem("crossAxis") {
+                        SwitchPreference(
+                            checked = state.crossAxisInterception,
+                            onCheckedChange = state::changeCrossAxisInterception,
+                            title = stringResource(Res.string.cross_axis_interception),
+                            summary = stringResource(Res.string.cross_axis_interception_hint),
+                        )
+                    },
+                ),
+            )
+
+            item(key = "appearance-title") {
+                SmallTitle(stringResource(Res.string.appearance), insideMargin = PaddingValues(horizontal = 28.dp, vertical = 8.dp))
+            }
+            groupedCardItems(
+                keyPrefix = "appearance",
+                items = listOf(
+                    CardItem("theme") {
+                        GlassDropdownPreference(
+                            title = stringResource(Res.string.theme_mode),
+                            summary = stringResource(Res.string.theme_mode_hint),
+                            items = modes.map { stringResource(it) },
+                            selectedIndex = state.appearance.ordinal,
+                            onSelectedIndexChange = { state.theme(Appearance.entries[it]) },
+                            backdrop = scene,
+                        )
+                    },
+                    CardItem("blur") {
+                        SwitchPreference(
+                            checked = scene != null,
+                            onCheckedChange = state::changeBlur,
+                            title = stringResource(Res.string.background_blur),
+                            summary = stringResource(if (shaders) Res.string.background_blur_hint else Res.string.effect_unavailable),
+                            enabled = shaders,
+                        )
+                    },
+                    CardItem("corners") {
+                        SwitchPreference(
+                            checked = isSquircleEnabled(),
+                            onCheckedChange = state::changeCorners,
+                            title = stringResource(Res.string.smooth_corners),
+                            summary = stringResource(if (shaders) Res.string.smooth_corners_hint else Res.string.effect_unavailable),
+                            enabled = shaders,
+                        )
+                    },
+                    CardItem("showIcons") {
+                        SwitchPreference(
+                            checked = state.showIcons,
+                            onCheckedChange = state::changeShowIcons,
+                            title = stringResource(Res.string.show_icons),
+                            summary = stringResource(Res.string.show_icons_hint),
+                        )
+                    },
+                    CardItem("iconPacks", visible = state.showIcons) {
+                        val count = state.iconPacks.size
+                        ArrowPreference(
+                            title = stringResource(Res.string.icon_packs),
+                            summary = if (count == 0) {
+                                stringResource(Res.string.import_icon_pack_hint)
+                            } else {
+                                stringResource(Res.string.icon_packs_summary, count)
+                            },
+                            onClick = { state.go(Page.ICON_PACKS) },
+                            enabled = !state.busy,
+                        )
+                    },
+                ),
+            )
         }
     }
 }

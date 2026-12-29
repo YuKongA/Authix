@@ -3,6 +3,7 @@ package top.yukonga.authix.platform
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
+import top.yukonga.authix.icons.AppleIconPackStorage
 import top.yukonga.authix.storage.AppleVaultFile
 import top.yukonga.authix.ui.AuthixState
 import top.yukonga.authix.vault.VaultStore
@@ -10,7 +11,8 @@ import top.yukonga.authix.vault.VaultStore
 class MacosAppController(
     private val scope: CoroutineScope,
 ) {
-    private val store = VaultStore(AppleVaultFile(AppleStorage.dataDirectory()))
+    private val dataDir = AppleStorage.dataDirectory()
+    private val store = VaultStore(AppleVaultFile(dataDir))
     val clipboard = MacosClipboard(scope)
     val device = AppleDeviceUnlock()
     val state = AuthixState(
@@ -19,6 +21,7 @@ class MacosAppController(
         elapsed = AppleStorage::elapsedMillis,
         prefs = ApplePreferences(),
         automaticKey = AppleAutomaticKey(),
+        iconPackStorage = AppleIconPackStorage(dataDir),
         clipboard = clipboard,
     )
     val transfers = MacosTransfers { state }

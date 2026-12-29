@@ -454,6 +454,9 @@ private fun CodeList(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
+                        if (state.showIcons) {
+                            AccountIcon(otp, state.iconPacks)
+                        }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
                                 otp.issuer.ifEmpty { otp.name },

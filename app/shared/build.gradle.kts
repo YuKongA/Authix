@@ -48,6 +48,9 @@ kotlin {
         getByName("jvmAndAndroidMain").dependencies {
             api(libs.zxing)
         }
+        getByName("androidMain").dependencies {
+            implementation(libs.androidsvg)
+        }
         commonTest.dependencies {
             implementation(kotlin("test"))
             implementation(libs.coroutines.test)

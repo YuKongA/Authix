@@ -11,8 +11,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
-import top.yukonga.authix.storage.AtomicVaultFile
 import top.yukonga.authix.clipboard.AndroidClipboard
+import top.yukonga.authix.icons.FileIconPackStorage
+import top.yukonga.authix.storage.AtomicVaultFile
 import top.yukonga.authix.ui.AuthixState
 import top.yukonga.authix.vault.VaultStore
 
@@ -23,7 +24,13 @@ class AppVisibility(application: Application) : AndroidViewModel(application) {
     internal fun takePickerRequest(): Long? = pickerGeneration.also { pickerGeneration = null }
     val clipboard = AndroidClipboard(application, viewModelScope)
     val state = AuthixState(
-        viewModelScope, store, SystemClock::elapsedRealtime, AndroidPreferences(application), AndroidVaultKey(), clipboard,
+        scope = viewModelScope,
+        store = store,
+        elapsed = SystemClock::elapsedRealtime,
+        prefs = AndroidPreferences(application),
+        automaticKey = AndroidVaultKey(),
+        iconPackStorage = FileIconPackStorage(application.noBackupFilesDir),
+        clipboard = clipboard,
     )
     private val screenOff = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {

@@ -3,6 +3,7 @@ package top.yukonga.authix.platform
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
+import top.yukonga.authix.icons.FileIconPackStorage
 import top.yukonga.authix.storage.AtomicVaultFile
 import top.yukonga.authix.ui.AuthixState
 import top.yukonga.authix.vault.VaultStore
@@ -21,6 +22,7 @@ class DesktopAppController(
         elapsed = { System.nanoTime() / 1_000_000L },
         prefs = DesktopPreferences(),
         automaticKey = DesktopAutomaticKey(dataDir),
+        iconPackStorage = FileIconPackStorage(dataDir),
         clipboard = clipboard,
     )
     val transfers = DesktopTransfers(scope, { state }, filePicker)

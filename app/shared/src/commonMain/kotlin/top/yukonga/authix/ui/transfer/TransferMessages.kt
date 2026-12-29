@@ -51,6 +51,7 @@ internal val TransferFailure.Reason.messageResource: StringResource
         Reason.MIGRATION_PAGE_LIMIT -> Res.string.transfer_migration_page_limit
         Reason.MIGRATION_BATCH_MISMATCH -> Res.string.transfer_migration_batch_mismatch
         Reason.MIGRATION_PAGE_CONFLICT -> Res.string.transfer_migration_page_conflict
+        Reason.ICON_PACK_INVALID -> Res.string.transfer_icon_pack_invalid
     }
 
 internal val MigrationRejection.Reason.messageResource: StringResource

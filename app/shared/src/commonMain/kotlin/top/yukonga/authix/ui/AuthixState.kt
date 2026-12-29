@@ -18,6 +18,11 @@ import top.yukonga.authix.accounts.AccountRepository
 import top.yukonga.authix.accounts.InvalidAccounts
 import top.yukonga.authix.accounts.currentCode
 import top.yukonga.authix.accounts.move
+import top.yukonga.authix.icons.IconPack
+import top.yukonga.authix.icons.IconPackParser
+import top.yukonga.authix.icons.IconPackStorage
+import top.yukonga.authix.icons.NoopIconPackStorage
+import top.yukonga.authix.icons.readZipEntries
 import top.yukonga.authix.otp.InputFailure
 import top.yukonga.authix.otp.OtpAuthUri
 import top.yukonga.authix.resources.*
@@ -29,6 +34,7 @@ import top.yukonga.authix.transfer.AccountInput
 import top.yukonga.authix.transfer.AccountOutput
 import top.yukonga.authix.transfer.BackupInput
 import top.yukonga.authix.transfer.BackupOutput
+import top.yukonga.authix.transfer.IconPackInput
 import top.yukonga.authix.transfer.ImageInput
 import top.yukonga.authix.transfer.ImportPreview
 import top.yukonga.authix.transfer.QrMatrix
@@ -57,7 +63,7 @@ internal enum class AppDisplay { FOREGROUND, SYSTEM_OVERLAY, HIDDEN }
 internal enum class HomeTab { ACCOUNTS, SETTINGS }
 
 internal enum class Page : NavKey {
-    LOADING, CREATE, LOCKED, HOME, EDIT, REORDER, ENABLE, PASSWORD,
+    LOADING, CREATE, LOCKED, HOME, EDIT, REORDER, ICON_PACKS, ENABLE, PASSWORD,
     CAMERA, IMPORT, QR_AUTH, QR,
     RESTORE, RESTORE_SETUP, LOCK_SETUP, REMOVE_LOCK,
     BACKUP_START, BACKUP_AUTH, BACKUP_PASSWORD, BACKUP_DONE,
@@ -70,6 +76,7 @@ class AuthixState(
     elapsed: () -> Long,
     private val prefs: Preferences,
     automaticKey: DeviceKey,
+    private val iconPackStorage: IconPackStorage = NoopIconPackStorage,
     private val clipboard: CodeClipboard,
 ) {
     private val session = LockSession(elapsed)
@@ -92,6 +99,12 @@ class AuthixState(
         private set
     internal var showNextCode by mutableStateOf(prefs.showNextCode)
         private set
+    internal var showIcons by mutableStateOf(prefs.showIcons)
+        private set
+    internal var iconPacks by mutableStateOf<List<IconPack>>(emptyList())
+        private set
+    private var iconPacksLoaded = false
+    private var iconPackJob: Job? = null
     internal var tapToCopy by mutableStateOf(prefs.tapToCopy)
         private set
     internal var busy by mutableStateOf(false)
@@ -140,7 +153,38 @@ class AuthixState(
     internal var qr by mutableStateOf<QrMatrix?>(null)
         private set
 
-    fun start() = perform { loadGate() }
+    fun start() {
+        if (showIcons) ensureIconPacksLoaded()
+        perform { loadGate() }
+    }
+
+    private fun ensureIconPacksLoaded() {
+        if (iconPacksLoaded || iconPackJob?.isActive == true) return
+        iconPackJob = scope.launch {
+            val loaded = try {
+                val rawPacks = iconPackStorage.loadAll()
+                withContext(Dispatchers.Default) {
+                    val result = ArrayList<IconPack>(rawPacks.size)
+                    val seen = HashSet<String>()
+                    for (data in rawPacks) {
+                        val parsed = try {
+                            IconPackParser.parse(readZipEntries(data))
+                        } catch (_: Exception) {
+                            continue
+                        }
+                        if (seen.add(parsed.metadata.uuid)) result.add(parsed)
+                    }
+                    result
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                emptyList()
+            }
+            iconPacks = loaded
+            iconPacksLoaded = true
+        }
+    }
 
     private suspend fun loadGate() {
         binding = null
@@ -480,6 +524,7 @@ class AuthixState(
             page == Page.LOCKED || page == Page.LOADING || page == Page.CREATE
         } else when (file) {
             is ImageInput -> onAccounts
+            is IconPackInput -> onSettings || page == Page.ICON_PACKS
             is AccountInput, is BackupInput -> page == Page.CREATE || page == Page.HOME
             is AccountOutput -> page == Page.EXPORT_START
             is BackupOutput -> page == Page.BACKUP_START
@@ -507,6 +552,10 @@ class AuthixState(
                 document = null
                 importAccounts(file)
             }
+            is IconPackInput -> {
+                document = null
+                if (page == Page.HOME || page == Page.ICON_PACKS) importIconPack(file)
+            }
             is BackupInput -> {
                 creatingFromBackup = page == Page.CREATE
                 go(Page.RESTORE)
@@ -514,6 +563,75 @@ class AuthixState(
             is BackupOutput -> if (page == Page.CREATE) discardFile() else go(Page.BACKUP_AUTH)
             is AccountOutput -> if (accounts.isEmpty()) discardFile() else go(Page.EXPORT_AUTH)
             null -> Unit
+        }
+    }
+
+    private fun importIconPack(file: IconPackInput) = perform {
+        ensureIconPacksLoaded()
+        iconPackJob?.join()
+        val data = file.read()
+        val parsed = withContext(Dispatchers.Default) {
+            IconPackParser.parse(readZipEntries(data))
+        }
+        val current = iconPacks
+        val existingIndex = current.indexOfFirst { it.metadata.uuid == parsed.metadata.uuid }
+        val updated = if (existingIndex >= 0) {
+            current.toMutableList().apply { this[existingIndex] = parsed }
+        } else {
+            current + parsed
+        }
+        iconPackStorage.save(parsed.metadata.uuid, data, updated.map { it.metadata.uuid })
+        iconPacks = updated
+        iconPacksLoaded = true
+    }
+
+    internal fun moveIconPack(uuid: String, delta: Int) {
+        if (busy) return
+        val current = iconPacks
+        val from = current.indexOfFirst { it.metadata.uuid == uuid }
+        val to = from + delta
+        if (from < 0 || to !in current.indices) return
+        val updated = current.toMutableList().apply {
+            val item = removeAt(from)
+            add(to, item)
+        }
+        iconPacks = updated
+        val orderedIds = updated.map { it.metadata.uuid }
+        val previous = iconPackJob
+        iconPackJob = scope.launch {
+            previous?.join()
+            try {
+                iconPackStorage.saveOrder(orderedIds)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: TransferFailure) {
+                error = failure.reason.messageResource
+            } catch (_: Exception) {
+                error = TransferFailure.Reason.FILE_WRITE_DENIED.messageResource
+            }
+        }
+    }
+
+    internal fun removeIconPack(uuid: String) {
+        if (busy) return
+        val current = iconPacks
+        val updated = current.filterNot { it.metadata.uuid == uuid }
+        if (updated.size == current.size) return
+        iconPacks = updated
+        iconPacksLoaded = true
+        val orderedIds = updated.map { it.metadata.uuid }
+        val previous = iconPackJob
+        iconPackJob = scope.launch {
+            previous?.join()
+            try {
+                iconPackStorage.remove(uuid, orderedIds)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: TransferFailure) {
+                error = failure.reason.messageResource
+            } catch (_: Exception) {
+                error = TransferFailure.Reason.FILE_WRITE_DENIED.messageResource
+            }
         }
     }
 
@@ -710,6 +828,12 @@ class AuthixState(
     internal fun changeShowNextCode(enabled: Boolean) {
         showNextCode = enabled
         prefs.showNextCode = enabled
+    }
+
+    internal fun changeShowIcons(enabled: Boolean) {
+        showIcons = enabled
+        prefs.showIcons = enabled
+        if (enabled) ensureIconPacksLoaded()
     }
 
     internal fun changeTapToCopy(enabled: Boolean) {

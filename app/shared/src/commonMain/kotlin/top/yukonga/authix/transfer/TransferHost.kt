@@ -9,6 +9,7 @@ interface TransferHost {
     fun createBackup()
     fun openAccounts()
     fun createAccounts(format: AccountFormat)
+    fun openIconPack()
     fun chooseImage()
     fun requestCamera()
     suspend fun encode(value: String): QrMatrix

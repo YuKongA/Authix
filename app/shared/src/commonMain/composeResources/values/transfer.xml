@@ -89,6 +89,7 @@
     <string name="transfer_migration_page_limit">Too many QR codes in this batch. Export fewer accounts at a time</string>
     <string name="transfer_migration_batch_mismatch">This QR code is from a different batch. Scan the next one in the original batch</string>
     <string name="transfer_migration_page_conflict">This QR code doesn’t match the one already scanned for this page. Check the export and scan again</string>
+    <string name="transfer_icon_pack_invalid">Invalid or unsupported icon pack. Choose an Aegis-compatible .zip archive</string>
 
     <plurals name="transfer_restore_count">
         <item quantity="one">%1$d account to restore</item>

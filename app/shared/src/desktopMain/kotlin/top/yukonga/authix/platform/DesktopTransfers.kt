@@ -5,12 +5,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import top.yukonga.authix.icons.IconPackParser
 import top.yukonga.authix.storage.readBoundedDocument
 import top.yukonga.authix.storage.writeVerifiedDocument
 import top.yukonga.authix.transfer.AccountInput
 import top.yukonga.authix.transfer.AccountOutput
 import top.yukonga.authix.transfer.BackupInput
 import top.yukonga.authix.transfer.BackupOutput
+import top.yukonga.authix.transfer.IconPackInput
 import top.yukonga.authix.transfer.ImageInput
 import top.yukonga.authix.transfer.QrMatrix
 import top.yukonga.authix.transfer.SelectedFile
@@ -62,6 +64,12 @@ class DesktopTransfers(
         val ext = format.name.lowercase()
         launchSaveDialog("Export Accounts", "Authix-${LocalDate.now()}", ext) { file ->
             AccountOutput(format) { data -> writeFileVerified(file, data, encrypted = false) }
+        }
+    }
+
+    override fun openIconPack() {
+        launchOpenDialog("Import Icon Pack", listOf("zip")) { file ->
+            IconPackInput { readBoundedDocument(IconPackParser.MAX_PACK_BYTES) { FileInputStream(file) } }
         }
     }
 

@@ -307,6 +307,9 @@ internal fun ReorderScreen(state: AuthixState) {
                     }
                     Card(itemModifier, colors = CardDefaults.defaultColors(color = cardColor)) {
                         Row(Modifier.padding(start = 16.dp, end = 4.dp).heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (state.showIcons) {
+                                AccountIcon(otp, state.iconPacks, modifier = Modifier.padding(end = 12.dp), size = 36.dp)
+                            }
                             Column(Modifier.weight(1f).padding(vertical = 10.dp).semantics(mergeDescendants = true) {
                                 customActions = buildList {
                                     if (canMoveUp) add(CustomAccessibilityAction(up) { state.moveAccount(id, index - 1) })

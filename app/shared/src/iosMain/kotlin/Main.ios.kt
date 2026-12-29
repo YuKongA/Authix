@@ -12,6 +12,7 @@ import platform.UIKit.UIApplicationDidEnterBackgroundNotification
 import platform.UIKit.UIApplicationWillEnterForegroundNotification
 import platform.UIKit.UIApplicationWillResignActiveNotification
 import platform.UIKit.UIViewController
+import top.yukonga.authix.icons.AppleIconPackStorage
 import top.yukonga.authix.platform.AppleAutomaticKey
 import top.yukonga.authix.platform.AppleDeviceUnlock
 import top.yukonga.authix.platform.ApplePreferences
@@ -33,7 +34,8 @@ fun main(): UIViewController = ComposeUIViewController(
     ResourceEnvironmentFix {
         val scope = rememberCoroutineScope()
         val holder = remember(scope) {
-            val store = VaultStore(AppleVaultFile(AppleStorage.dataDirectory()))
+            val dataDir = AppleStorage.dataDirectory()
+            val store = VaultStore(AppleVaultFile(dataDir))
             val device = AppleDeviceUnlock()
             lateinit var transfers: IosTransfers
             val state = AuthixState(
@@ -42,6 +44,7 @@ fun main(): UIViewController = ComposeUIViewController(
                 elapsed = AppleStorage::elapsedMillis,
                 prefs = ApplePreferences(),
                 automaticKey = AppleAutomaticKey(),
+                iconPackStorage = AppleIconPackStorage(dataDir),
                 clipboard = IosClipboard(),
             )
             transfers = IosTransfers { state }

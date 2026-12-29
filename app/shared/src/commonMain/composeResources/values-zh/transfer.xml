@@ -89,6 +89,7 @@
     <string name="transfer_migration_page_limit">本批次的二维码过多，请减少每次导出的账户数量</string>
     <string name="transfer_migration_batch_mismatch">这张二维码不属于当前批次，请扫描原批次的下一张</string>
     <string name="transfer_migration_page_conflict">此页的二维码与之前扫描的不一致，请核对后重新扫描</string>
+    <string name="transfer_icon_pack_invalid">图标包无效或格式不受支持，请选择 Aegis 格式的 .zip 图标包</string>
 
     <plurals name="transfer_restore_count">
         <item quantity="other">将恢复 %1$d 个账户</item>

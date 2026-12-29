@@ -1,8 +1,8 @@
 <resources>
     <string name="account_file_import">从文件导入</string>
-    <string name="account_file_import_hint">支持 Bitwarden、Aegis、2FAS 等导出文件</string>
+    <string name="account_file_import_hint">Bitwarden、Aegis、2FAS 等格式</string>
     <string name="account_file_export">导出账户</string>
-    <string name="account_file_export_hint">导出为明文 JSON、CSV 或 TXT</string>
+    <string name="account_file_export_hint">明文 JSON、CSV 或 TXT 格式</string>
     <string name="account_file_json">JSON</string>
     <string name="account_file_csv">CSV</string>
     <string name="account_file_txt">TXT</string>

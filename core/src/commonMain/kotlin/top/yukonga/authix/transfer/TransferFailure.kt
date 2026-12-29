@@ -43,5 +43,6 @@ class TransferFailure(val reason: Reason) : Exception(reason.name) {
         MIGRATION_PAGE_LIMIT,
         MIGRATION_BATCH_MISMATCH,
         MIGRATION_PAGE_CONFLICT,
+        ICON_PACK_INVALID,
     }
 }

@@ -10,6 +10,7 @@ interface Preferences {
     var allowScreenshots: Boolean
     var showEditSecret: Boolean
     var showNextCode: Boolean
+    var showIcons: Boolean
     var tapToCopy: Boolean
     var autoPrompt: Boolean
     var lockDelay: Long
