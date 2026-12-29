@@ -216,8 +216,16 @@ jobs:
       - name: Package release assets
         shell: bash
         run: |
+          set -euo pipefail
           mkdir -p "$RUNNER_TEMP/release"
-          cp "$RUNNER_TEMP/artifacts/Authix-android-universal.apk/Authix-android-universal.apk" "$RUNNER_TEMP/release/"
+          if [[ -f "$RUNNER_TEMP/artifacts/Authix-android-universal.apk" ]]; then
+            cp "$RUNNER_TEMP/artifacts/Authix-android-universal.apk" "$RUNNER_TEMP/release/Authix-android-universal.apk"
+          elif [[ -f "$RUNNER_TEMP/artifacts/Authix-android-universal.apk/Authix-android-universal.apk" ]]; then
+            cp "$RUNNER_TEMP/artifacts/Authix-android-universal.apk/Authix-android-universal.apk" "$RUNNER_TEMP/release/Authix-android-universal.apk"
+          else
+            echo "::error::Authix-android-universal.apk not found in downloaded artifacts."
+            exit 1
+          fi
           for name in Authix-linux-x64-graalvm-app Authix-linux-arm64-graalvm-app Authix-windows-x64-graalvm-app; do
             ( cd "$RUNNER_TEMP/artifacts" && zip -r -y "$RUNNER_TEMP/release/$name.zip" "$name" )
           done
@@ -233,3 +241,201 @@ jobs:
           --verify-tag
           --title "$GITHUB_REF_NAME"
           --generate-notes
+
+  prerelease:
+    name: Update Pre-release
+    needs: [check, android, desktop]
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+
+      - name: Download release artifacts
+        uses: actions/download-artifact@v8
+        with:
+          path: ${{ runner.temp }}/artifacts
+
+      - name: Package release assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/release"
+          if [[ -f "$RUNNER_TEMP/artifacts/Authix-android-universal.apk" ]]; then
+            cp "$RUNNER_TEMP/artifacts/Authix-android-universal.apk" "$RUNNER_TEMP/release/Authix-android-universal.apk"
+          elif [[ -f "$RUNNER_TEMP/artifacts/Authix-android-universal.apk/Authix-android-universal.apk" ]]; then
+            cp "$RUNNER_TEMP/artifacts/Authix-android-universal.apk/Authix-android-universal.apk" "$RUNNER_TEMP/release/Authix-android-universal.apk"
+          else
+            echo "::error::Authix-android-universal.apk not found in downloaded artifacts."
+            exit 1
+          fi
+          for name in Authix-linux-x64-graalvm-app Authix-linux-arm64-graalvm-app Authix-windows-x64-graalvm-app; do
+            ( cd "$RUNNER_TEMP/artifacts" && zip -r -y "$RUNNER_TEMP/release/$name.zip" "$name" )
+          done
+
+      - name: Generate pre-release notes
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          TAG="pre-release"
+          REPO_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          HEAD_SHA="$GITHUB_SHA"
+          SHORT_SHA="$(git rev-parse --short HEAD)"
+          BRANCH="$GITHUB_REF_NAME"
+          VERSION_NAME="$(sed -n 's/.*const val VERSION_NAME = "\([^"]*\)".*/\1/p' build-logic/common/src/main/kotlin/top/yukonga/authix/buildlogic/ProjectConfig.kt | head -n 1)"
+          VERSION_NAME="${VERSION_NAME:-dev}"
+          VERSION_CODE="$(git rev-list --count HEAD)"
+          COMMIT_AUTHOR="$(git log -1 --format=%an HEAD)"
+          COMMIT_DATE="$(git log -1 --format=%ci HEAD)"
+          COMMIT_SUBJECT="$(git log -1 --format=%s HEAD)"
+          COMMIT_BODY="$(git log -1 --format=%b HEAD | sed -e :a -e '/^[[:space:]]*$/{$d;N;ba' -e '}')"
+          BUILD_TIME="$(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+          PREV_SHA="$(git rev-list -n 1 "refs/tags/$TAG" 2>/dev/null || true)"
+
+          file_entries=(
+            "Authix-android-universal.apk|Android (Universal APK)"
+            "Authix-linux-x64-graalvm-app.zip|Linux x64 (GraalVM Native)"
+            "Authix-linux-arm64-graalvm-app.zip|Linux arm64 (GraalVM Native)"
+            "Authix-windows-x64-graalvm-app.zip|Windows x64 (GraalVM Native)"
+          )
+          for entry in "${file_entries[@]}"; do
+            IFS='|' read -r filename _ <<< "$entry"
+            if [[ ! -f "$RUNNER_TEMP/release/$filename" ]]; then
+              echo "::error::Missing release asset: $filename"
+              exit 1
+            fi
+          done
+
+          TITLE="Pre-release (v${VERSION_NAME}+${VERSION_CODE} · ${SHORT_SHA})"
+          NOTES_FILE="$RUNNER_TEMP/prerelease-notes.md"
+          {
+            echo "PRERELEASE_TAG=$TAG"
+            echo "PRERELEASE_TITLE=$TITLE"
+            echo "PRERELEASE_NOTES_FILE=$NOTES_FILE"
+          } >> "$GITHUB_ENV"
+
+          {
+            echo "Rolling pre-release built automatically from \`${BRANCH}\`."
+            echo ""
+            echo "### Commit"
+            echo ""
+            echo "- **Version**: \`v${VERSION_NAME}\` (build \`${VERSION_CODE}\`)"
+            echo "- **Commit**: [\`${SHORT_SHA}\`](${REPO_URL}/commit/${HEAD_SHA}) (\`${BRANCH}\`)"
+            echo "- **Author**: ${COMMIT_AUTHOR}"
+            echo "- **Date**: \`${COMMIT_DATE}\`"
+            echo "- **Message**: ${COMMIT_SUBJECT}"
+            echo "- **Built at**: \`${BUILD_TIME}\` ([workflow run](${REPO_URL}/actions/runs/${GITHUB_RUN_ID}))"
+            if [[ -n "$PREV_SHA" && "$PREV_SHA" != "$HEAD_SHA" ]]; then
+              PREV_SHORT="$(git rev-parse --short "$PREV_SHA")"
+              echo "- **Compare**: [\`${PREV_SHORT}...${SHORT_SHA}\`](${REPO_URL}/compare/${PREV_SHA}...${HEAD_SHA})"
+            fi
+            if [[ -n "$COMMIT_BODY" ]]; then
+              echo ""
+              while IFS= read -r line; do
+                if [[ -n "$line" ]]; then
+                  echo "> ${line}"
+                else
+                  echo ">"
+                fi
+              done <<< "$COMMIT_BODY"
+            fi
+            echo ""
+
+            if [[ -n "$PREV_SHA" && "$PREV_SHA" != "$HEAD_SHA" ]] && git merge-base --is-ancestor "$PREV_SHA" HEAD 2>/dev/null; then
+              COMMIT_COUNT="$(git rev-list --count "${PREV_SHA}..HEAD")"
+              if [[ "$COMMIT_COUNT" -eq 1 ]]; then
+                echo "### Changes (1 commit since previous pre-release)"
+              else
+                echo "### Changes (${COMMIT_COUNT} commits since previous pre-release)"
+              fi
+              echo ""
+              git log --max-count=30 --format="- [\`%h\`](${REPO_URL}/commit/%H) %s *(%an, %cs)*" "${PREV_SHA}..HEAD"
+              if [[ "$COMMIT_COUNT" -gt 30 ]]; then
+                echo "- ...and $((COMMIT_COUNT - 30)) more commits"
+              fi
+            else
+              echo "### Recent Commits"
+              echo ""
+              git log -n 10 --format="- [\`%h\`](${REPO_URL}/commit/%H) %s *(%an, %cs)*" HEAD
+            fi
+
+            echo ""
+            echo "### Files"
+            echo ""
+            echo "| File | Platform | Size | SHA-256 |"
+            echo "| --- | --- | --- | --- |"
+
+            for entry in "${file_entries[@]}"; do
+              IFS='|' read -r filename platform <<< "$entry"
+              filepath="$RUNNER_TEMP/release/$filename"
+              size_bytes="$(stat -c%s "$filepath")"
+              size_human="$(numfmt --to=iec-i --suffix=B --format='%.2f' "$size_bytes")"
+              size_commas="$(sed ':a;s/\B[0-9]\{3\}\>/,&/;ta' <<< "$size_bytes")"
+              sha256="$(sha256sum "$filepath" | awk '{print $1}')"
+              echo "| \`${filename}\` | ${platform} | ${size_human} (\`${size_commas} B\`) | \`${sha256}\` |"
+            done
+          } > "$NOTES_FILE"
+
+      - name: Update rolling pre-release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          update_tag_ref() {
+            if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$PRERELEASE_TAG" >/dev/null 2>&1; then
+              gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$PRERELEASE_TAG" \
+                -f sha="$GITHUB_SHA" \
+                -F force=true >/dev/null
+            else
+              gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" \
+                -f ref="refs/tags/$PRERELEASE_TAG" \
+                -f sha="$GITHUB_SHA" >/dev/null
+            fi
+          }
+
+          if gh release view "$PRERELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$PRERELEASE_TAG" \
+              "$RUNNER_TEMP/release/"* \
+              --repo "$GITHUB_REPOSITORY" \
+              --clobber
+
+            existing_assets_raw="$(
+              gh release view "$PRERELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name'
+            )"
+            while IFS= read -r existing; do
+              if [[ -n "$existing" && ! -f "$RUNNER_TEMP/release/$existing" ]]; then
+                gh release delete-asset "$PRERELEASE_TAG" "$existing" --repo "$GITHUB_REPOSITORY" --yes
+              fi
+            done <<< "$existing_assets_raw"
+
+            update_tag_ref
+
+            gh release edit "$PRERELEASE_TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "$PRERELEASE_TITLE" \
+              --notes-file "$PRERELEASE_NOTES_FILE" \
+              --prerelease \
+              --draft=false \
+              --latest=false
+          else
+            update_tag_ref
+
+            gh release create "$PRERELEASE_TAG" \
+              "$RUNNER_TEMP/release/"* \
+              --repo "$GITHUB_REPOSITORY" \
+              --verify-tag \
+              --prerelease \
+              --latest=false \
+              --title "$PRERELEASE_TITLE" \
+              --notes-file "$PRERELEASE_NOTES_FILE"
+          fi
