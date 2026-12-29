@@ -1,17 +1,10 @@
 package top.yukonga.authix.ui
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.background
@@ -26,7 +19,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.ui.Alignment
@@ -34,7 +26,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -52,6 +47,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -720,30 +716,131 @@ private fun CodeBadge(otp: Otp, tick: State<Long>, active: Boolean, showNext: Bo
                 if (sweep > 0f) drawArc(color, -90f, sweep, false, style = stroke)
             }
             if (compact) {
-                AnimatedContent(
-                    targetState = left,
-                    contentAlignment = Alignment.Center,
-                    transitionSpec = {
-                        if (targetState > initialState) {
-                            (fadeIn(tween(240)) + scaleIn(tween(240, easing = FastOutSlowInEasing), initialScale = 0.8f)) togetherWith
-                                (fadeOut(tween(160)) + scaleOut(tween(160), targetScale = 0.8f))
-                        } else {
-                            fadeIn(tween(140)) togetherWith fadeOut(tween(120))
-                        }.using(SizeTransform(clip = false))
-                    },
-                    label = "otpTimer",
-                ) { targetLeft ->
-                    Text(
-                        targetLeft.toString(),
+                CountdownNumber(
+                    value = left,
+                    resetKey = otp,
+                    color = color,
+                    style = timerStyle.copy(fontSize = 10.5.sp, lineHeight = 12.sp),
+                    blurEnabled = LocalPageBackdrop.current != null,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CountdownNumber(
+    value: Int,
+    resetKey: Any,
+    color: Color,
+    style: TextStyle,
+    blurEnabled: Boolean,
+) {
+    var current by remember(resetKey) { mutableIntStateOf(value) }
+    var previous by remember(resetKey) { mutableIntStateOf(value) }
+    val progress = remember(resetKey) { Animatable(1f) }
+
+    LaunchedEffect(resetKey, value) {
+        if (value != current) {
+            previous = current
+            current = value
+            progress.snapTo(0f)
+            val duration = if (value > previous) 280 else 240
+            progress.animateTo(1f, tween(durationMillis = duration, easing = FastOutSlowInEasing))
+            previous = current
+        }
+    }
+
+    val currentText = current.toString()
+    val previousText = previous.toString()
+    val animating = previous != current
+    val rollover = current > previous
+
+    if (animating && previousText.length != currentText.length) {
+        BlurSwapText(
+            outgoing = previousText,
+            incoming = currentText,
+            progress = progress::value,
+            rollover = rollover,
+            blurEnabled = blurEnabled,
+            color = color,
+            style = style,
+        )
+    } else {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            for (i in currentText.indices) {
+                val incomingDigit = currentText[i].toString()
+                if (animating && previousText[i] != currentText[i]) {
+                    BlurSwapText(
+                        outgoing = previousText[i].toString(),
+                        incoming = incomingDigit,
+                        progress = progress::value,
+                        rollover = rollover,
+                        blurEnabled = blurEnabled,
                         color = color,
-                        style = timerStyle,
+                        style = style,
+                    )
+                } else {
+                    Text(
+                        incomingDigit,
+                        color = color,
+                        style = style,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
-                        autoSize = TextAutoSize.StepBased(9.sp, 11.sp),
+                        softWrap = false,
                     )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun BlurSwapText(
+    outgoing: String,
+    incoming: String,
+    progress: () -> Float,
+    rollover: Boolean,
+    blurEnabled: Boolean,
+    color: Color,
+    style: TextStyle,
+) {
+    val maxBlur = 2.4.dp
+    Box(contentAlignment = Alignment.Center) {
+        Text(
+            outgoing,
+            modifier = Modifier.graphicsLayer {
+                val p = progress()
+                val scale = lerp(1f, 0.82f, p)
+                scaleX = scale
+                scaleY = scale
+                alpha = (1f - p * 1.15f).coerceIn(0f, 1f)
+                val blur = if (blurEnabled) p * maxBlur.toPx() else 0f
+                renderEffect = if (blur > 0.25f) BlurEffect(blur, blur, TileMode.Decal) else null
+            },
+            color = color,
+            style = style,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            softWrap = false,
+        )
+        Text(
+            incoming,
+            modifier = Modifier.graphicsLayer {
+                val p = progress()
+                val scale = lerp(if (rollover) 0.78f else 0.86f, 1f, p)
+                scaleX = scale
+                scaleY = scale
+                alpha = ((p - 0.08f) / 0.92f).coerceIn(0f, 1f)
+                val blur = if (blurEnabled) (1f - p) * maxBlur.toPx() else 0f
+                renderEffect = if (blur > 0.25f) BlurEffect(blur, blur, TileMode.Decal) else null
+            },
+            color = color,
+            style = style,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            softWrap = false,
+        )
     }
 }
 
