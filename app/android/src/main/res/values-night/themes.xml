@@ -1,0 +1,11 @@
+<resources>
+    <style name="Theme.Authix.Base" parent="android:Theme.Material.NoActionBar">
+        <item name="android:forceDarkAllowed">false</item>
+        <item name="android:windowBackground">@color/window_background</item>
+        <item name="android:colorBackground">@color/window_background</item>
+        <item name="android:colorPrimary">@color/window_background</item>
+        <item name="android:colorPrimaryDark">@color/window_background</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+</resources>

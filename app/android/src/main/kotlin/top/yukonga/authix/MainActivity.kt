@@ -1,19 +1,24 @@
 package top.yukonga.authix
 
+import android.app.ActivityManager
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.core.view.WindowCompat
 import androidx.fragment.app.FragmentActivity
 import top.yukonga.authix.ui.Appearance
 import top.yukonga.authix.security.AndroidDeviceUnlock
 import top.yukonga.authix.security.AppVisibility
-import top.yukonga.authix.ui.AuthixApp
+import top.yukonga.authix.ui.AuthixContent
+import top.yukonga.authix.ui.AuthixTheme
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 class MainActivity : FragmentActivity() {
     private val model by viewModels<AppVisibility>()
@@ -27,6 +32,18 @@ class MainActivity : FragmentActivity() {
             window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         }
         if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(allow)
+    }
+
+    private fun applyTaskDescription(surface: Int) {
+        if (Build.VERSION.SDK_INT < 33) return
+        setTaskDescription(
+            ActivityManager.TaskDescription.Builder()
+                .setPrimaryColor(surface)
+                .setBackgroundColor(surface)
+                .setStatusBarColor(surface)
+                .setNavigationBarColor(surface)
+                .build(),
+        )
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -51,7 +68,13 @@ class MainActivity : FragmentActivity() {
                     isAppearanceLightNavigationBars = light
                 }
             }
-            AuthixApp(state, device, transfers, inMultiWindow = isInMultiWindowMode)
+            AuthixTheme(state) {
+                val surface = MiuixTheme.colorScheme.surface.toArgb()
+                LaunchedEffect(surface) {
+                    applyTaskDescription(surface)
+                }
+                AuthixContent(state, device, transfers, inMultiWindow = isInMultiWindowMode)
+            }
         }
     }
 

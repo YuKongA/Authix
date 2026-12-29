@@ -16,8 +16,12 @@
         android:localeConfig="@xml/locale_config"
         android:icon="@mipmap/ic_launcher"
         android:supportsRtl="true"
-        android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
+        android:theme="@style/Theme.Authix"
         android:usesCleartextTraffic="false">
+        <!-- Miuix handles both themes; retain its colors on OriginOS. -->
+        <meta-data
+            android:name="android.vivo_nightmode_support"
+            android:value="false" />
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
