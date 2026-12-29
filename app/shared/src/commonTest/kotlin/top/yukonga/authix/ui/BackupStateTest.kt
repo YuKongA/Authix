@@ -710,4 +710,35 @@ class BackupStateTest {
         settle()
         assertEquals(6, assertNotNull(copied).length)
     }
+
+    @Test fun pendingAccountImportOpensPreviewDirectlyAfterUnlock() = runTest {
+        val state = AuthixState(this, VaultStore(TestFile()), { 0L }, preferences, autoKey) { error("Unexpected copy") }
+        suspend fun settle() { coroutineContext[Job]!!.children.toList().joinAll() }
+        state.resume()
+        state.start()
+        settle()
+        state.setup(VaultAccess.Password(password))
+        settle()
+        val request = state.epoch
+        state.hide(systemUi = true)
+        state.leave()
+        settle()
+        assertEquals(Page.LOCKED, state.page)
+        var readCount = 0
+        state.selectedFile(request, AccountInput {
+            readCount++
+            "name,secret\nalice,MY\n".encodeToByteArray()
+        })
+        assertTrue(state.fileWaiting)
+        assertEquals(0, readCount)
+        state.resume()
+        state.unlock(VaultAccess.Password(password))
+        settle()
+        assertFalse(state.fileWaiting)
+        assertEquals(1, readCount)
+        assertEquals(Page.IMPORT, state.page)
+        assertEquals("alice", assertNotNull(state.preview).rows.single().account.otp.name)
+        state.back()
+        assertTrue(state.onAccounts)
+    }
 }

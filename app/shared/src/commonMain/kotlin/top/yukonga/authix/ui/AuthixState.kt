@@ -437,6 +437,29 @@ class AuthixState(
             store.lock()
             throw invalid
         }
+        resumePendingImport()
+    }
+
+    private suspend fun resumePendingImport() {
+        if (!fileWaiting) return
+        when (val file = document) {
+            is AccountInput -> {
+                fileWaiting = false
+                document = null
+                decodeAccounts(file)
+            }
+            is ImageInput -> {
+                fileWaiting = false
+                document = null
+                acceptCode(file.read())
+            }
+            is BackupInput -> {
+                fileWaiting = false
+                creatingFromBackup = false
+                go(Page.RESTORE)
+            }
+            else -> Unit
+        }
     }
 
     private fun discardDraft() {
@@ -635,7 +658,9 @@ class AuthixState(
         }
     }
 
-    private fun importAccounts(file: AccountInput) = perform {
+    private fun importAccounts(file: AccountInput) = perform { decodeAccounts(file) }
+
+    private suspend fun decodeAccounts(file: AccountInput) {
         val fresh = page == Page.CREATE
         val data = file.read()
         try {

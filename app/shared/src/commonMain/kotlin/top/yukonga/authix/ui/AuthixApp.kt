@@ -114,11 +114,13 @@ fun AuthixContent(
         val root = state.navigation.backStack.first() as Page
         val hidden = state.display == AppDisplay.HIDDEN
         val tracker = remember { UnlockRevealTracker(root) }
+        val page = state.page
+        val interactive = state.display == AppDisplay.FOREGROUND
         val curtainLocked = remember(root, state.epoch, hidden) {
             val previous = tracker.lastRoot
             tracker.lastRoot = root
             val fromGate = previous == Page.LOCKED || previous == Page.LOADING || previous == Page.CREATE
-            if (!hidden && root == Page.HOME && fromGate) {
+            if (!hidden && page == Page.HOME && root == Page.HOME && fromGate) {
                 previous == Page.LOCKED && state.protection != Protection.AUTOMATIC
             } else {
                 null
@@ -128,8 +130,6 @@ fun AuthixContent(
             Box(Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface))
             return@CompositionLocalProvider
         }
-        val page = state.page
-        val interactive = state.display == AppDisplay.FOREGROUND
         var revealActive by remember(root, state.epoch, curtainLocked) { mutableStateOf(curtainLocked != null) }
         val unlockProgress = remember(root, state.epoch, curtainLocked) {
             Animatable(if (curtainLocked != null) 0f else 1f)
