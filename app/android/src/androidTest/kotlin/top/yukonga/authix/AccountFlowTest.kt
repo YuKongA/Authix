@@ -51,6 +51,7 @@ class AccountFlowTest {
             override var lockDelay = 30_000L
             override var autoPrompt = true
             override var crossAxisInterception = true
+            override var tapToCopy = false
         }
         val state = AuthixState(scope, VaultStore(AtomicVaultFile(dir)), { 0L }, prefs, device) { copied = it }
         try {
@@ -163,6 +164,13 @@ class AccountFlowTest {
         compose.runOnIdle { state.resume() }
         awaitText("AccountTest")
         compose.onNodeWithText(label(Res.string.save)).performScrollTo().performClick()
+        awaitText("AccountTest")
+        compose.onNodeWithText("AccountTest").performClick()
+        compose.waitForIdle()
+        assertEquals("", copied)
+        settingsTab.performClick()
+        compose.onNodeWithText(label(Res.string.tap_to_copy)).performScrollTo().performClick()
+        accountsTab.performClick()
         awaitText("AccountTest")
         compose.onNodeWithText("AccountTest").performClick()
         compose.waitUntil(5_000) { copied.isNotEmpty() }

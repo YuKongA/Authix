@@ -36,6 +36,10 @@ internal class AndroidPreferences(context: Context) : Preferences {
         get() = values.getBoolean("showNextCode", false)
         set(value) { values.edit { putBoolean("showNextCode", value) } }
 
+    override var tapToCopy: Boolean
+        get() = values.getBoolean("tapToCopy", false)
+        set(value) { values.edit { putBoolean("tapToCopy", value) } }
+
     override var autoPrompt: Boolean
         get() = values.getBoolean("autoPrompt", true)
         set(value) { values.edit { putBoolean("autoPrompt", value) } }

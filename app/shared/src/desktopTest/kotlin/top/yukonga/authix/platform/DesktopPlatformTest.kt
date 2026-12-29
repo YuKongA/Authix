@@ -93,6 +93,7 @@ class DesktopPlatformTest {
             first.blur = false
             first.smoothCorners = false
             first.showNextCode = true
+            first.tapToCopy = true
             first.lockDelay = 30_000L
 
             val second = DesktopPreferences(dir)
@@ -100,6 +101,7 @@ class DesktopPlatformTest {
             assertFalse(second.blur)
             assertFalse(second.smoothCorners)
             assertTrue(second.showNextCode)
+            assertTrue(second.tapToCopy)
             assertEquals(30_000L, second.lockDelay)
         } finally {
             dir.deleteRecursively()

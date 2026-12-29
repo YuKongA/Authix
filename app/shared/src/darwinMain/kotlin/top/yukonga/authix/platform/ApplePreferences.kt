@@ -52,6 +52,12 @@ class ApplePreferences(
             defaults.setBool(value, forKey = "authix.showNextCode")
         }
 
+    override var tapToCopy: Boolean
+        get() = getBool("authix.tapToCopy", false)
+        set(value) {
+            defaults.setBool(value, forKey = "authix.tapToCopy")
+        }
+
     override var autoPrompt: Boolean
         get() = getBool("authix.autoPrompt", true)
         set(value) {

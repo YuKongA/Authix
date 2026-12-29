@@ -195,6 +195,8 @@ internal fun SettingsScreen(state: AuthixState, device: DeviceUnlock, host: Tran
             LaunchedEffect(error) { notice.bringIntoView() }
         }
         PreferenceGroup(stringResource(Res.string.general)) {
+            SwitchPreference(state.tapToCopy, state::changeTapToCopy, stringResource(Res.string.tap_to_copy),
+                summary = stringResource(Res.string.tap_to_copy_hint))
             SwitchPreference(state.showNextCode, state::changeShowNextCode, stringResource(Res.string.show_next_code),
                 summary = stringResource(Res.string.show_next_code_hint))
             SwitchPreference(state.crossAxisInterception, state::changeCrossAxisInterception, stringResource(Res.string.cross_axis_interception),

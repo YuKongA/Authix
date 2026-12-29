@@ -424,6 +424,7 @@ private fun CodeList(
             }
             items(accounts, key = { it.id }) { account ->
                 val otp = account.otp
+                val copyEnabled = state.tapToCopy
                 Card(
                     modifier = Modifier.fillMaxWidth()
                         .pointerInput(active, account.id) {
@@ -438,13 +439,13 @@ private fun CodeList(
                             }
                         }
                         .semantics {
-                            onClick(label = copyCode, action = null)
+                            if (copyEnabled) onClick(label = copyCode, action = null)
                             onLongClick(label = manage, action = null)
                         },
                     insideMargin = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-                    onClick = { if (active) state.copy(account) },
+                    onClick = if (copyEnabled) ({ if (active) state.copy(account) }) else null,
                     onLongPress = { if (active) state.edit(account.id) },
-                    showIndication = true,
+                    showIndication = copyEnabled,
                 ) {
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = 46.dp),

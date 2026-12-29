@@ -92,6 +92,8 @@ class AuthixState(
         private set
     internal var showNextCode by mutableStateOf(prefs.showNextCode)
         private set
+    internal var tapToCopy by mutableStateOf(prefs.tapToCopy)
+        private set
     internal var busy by mutableStateOf(false)
         private set
     internal var error by mutableStateOf<StringResource?>(null)
@@ -432,9 +434,12 @@ class AuthixState(
         go(Page.HOME)
     }
 
-    internal fun copy(account: Account) = perform {
-        val code = withContext(Dispatchers.Default) { account.currentCode { Clock.System.now().toEpochMilliseconds() } }
-        if (visible && onAccounts && account in accounts) clipboard.copy(code)
+    internal fun copy(account: Account) {
+        if (!tapToCopy) return
+        perform {
+            val code = withContext(Dispatchers.Default) { account.currentCode { Clock.System.now().toEpochMilliseconds() } }
+            if (visible && onAccounts && tapToCopy && account in accounts) clipboard.copy(code)
+        }
     }
 
     fun permission(request: Long, granted: Boolean) {
@@ -705,6 +710,11 @@ class AuthixState(
     internal fun changeShowNextCode(enabled: Boolean) {
         showNextCode = enabled
         prefs.showNextCode = enabled
+    }
+
+    internal fun changeTapToCopy(enabled: Boolean) {
+        tapToCopy = enabled
+        prefs.tapToCopy = enabled
     }
 
     internal fun theme(mode: Appearance) {
