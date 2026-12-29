@@ -8,6 +8,7 @@ on:
       - "v*"
     paths-ignore:
       - "README.md"
+      - "README_ZH.md"
       - "LICENSE"
       - "docs/**"
   pull_request:
@@ -15,6 +16,7 @@ on:
       - main
     paths-ignore:
       - "README.md"
+      - "README_ZH.md"
       - "LICENSE"
       - "docs/**"
   workflow_dispatch:
