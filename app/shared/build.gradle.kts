@@ -42,7 +42,6 @@ kotlin {
             api(libs.miuix.nav)
             api(libs.miuix.squircle)
             implementation(libs.navigationevent)
-            implementation(libs.reorderable)
             implementation(libs.miuix.preference)
             implementation(libs.miuix.icons)
         }
