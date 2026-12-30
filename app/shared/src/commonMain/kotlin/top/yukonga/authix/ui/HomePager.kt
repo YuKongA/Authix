@@ -30,8 +30,8 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.*
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.AppSettings
 import top.yukonga.miuix.kmp.icon.symbol.PrivacySecurity
+import top.yukonga.miuix.kmp.icon.symbol.SettingsFill
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.utils.PagerGestureNestedScrollConnection
 import top.yukonga.miuix.kmp.utils.PagerNavigationSpringSpec
@@ -64,7 +64,7 @@ internal fun HomePager(state: AuthixState, device: DeviceUnlock, transfers: Tran
     val items = remember(accounts, settings) {
         listOf(
             GlassNavigationItem(MiuixIcons.Symbol.PrivacySecurity.toImageVector(), accounts),
-            GlassNavigationItem(MiuixIcons.Symbol.AppSettings.toImageVector(), settings),
+            GlassNavigationItem(MiuixIcons.Symbol.SettingsFill.toImageVector(), settings),
         )
     }
     // Only the unlocked session owns the selected tab, not a saved activity or a detail entry.

@@ -47,7 +47,7 @@ import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Close2
+import top.yukonga.miuix.kmp.icon.symbol.Close
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.symbol.Symbol
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -336,7 +336,7 @@ internal fun NoticeCard(
                     modifier = Modifier.size(32.dp),
                 ) {
                     Symbol(
-                        MiuixIcons.Symbol.Close2,
+                        MiuixIcons.Symbol.Close,
                         stringResource(Res.string.dismiss),
                         Modifier.size(18.dp),
                         tint = detailColor,

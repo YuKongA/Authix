@@ -25,7 +25,7 @@ import top.yukonga.authix.transfer.TransferHost
 import top.yukonga.miuix.kmp.basic.*
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ArrowDown
-import top.yukonga.miuix.kmp.icon.symbol.DeletedApps
+import top.yukonga.miuix.kmp.icon.symbol.DeleteFill
 import top.yukonga.miuix.kmp.symbol.Symbol
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -137,7 +137,7 @@ internal fun IconPacksScreen(state: AuthixState, host: TransferHost) {
                                 enabled = canEdit,
                             ) {
                                 Symbol(
-                                    MiuixIcons.Symbol.DeletedApps,
+                                    MiuixIcons.Symbol.DeleteFill,
                                     stringResource(Res.string.icon_pack_remove_action, pack.metadata.name),
                                     Modifier.size(20.dp),
                                     tint = colors.onSurfaceVariantActions,

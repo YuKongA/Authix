@@ -124,7 +124,7 @@ internal fun AccountsScreen(state: AuthixState, transfers: TransferHost, add: Mo
                         if (state.onAccounts) search.open()
                     }
                 }
-                if (accounts.size > 1) BarAction(MiuixIcons.Symbol.Sort1, stringResource(Res.string.account_reorder)) {
+                if (accounts.size > 1) BarAction(MiuixIcons.Symbol.Sort, stringResource(Res.string.account_reorder)) {
                     if (state.onAccounts) state.go(Page.REORDER)
                 }
             },
