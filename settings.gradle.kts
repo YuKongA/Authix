@@ -9,28 +9,17 @@ enableFeaturePreview("ENHANCED_GRAPH_ORDERING")
 pluginManagement {
     repositories {
         google {
-            mavenContent {
-                includeGroupAndSubgroups("androidx")
-                includeGroupAndSubgroups("com.android")
-                includeGroupAndSubgroups("com.google")
+            content {
+                includeGroupByRegex("com\\.android.*")
+                includeGroupByRegex("com\\.google.*")
+                includeGroupByRegex("androidx.*")
             }
+        }
+        if (System.getenv("CI") == "true") {
+            maven("https://maven-central.storage-download.googleapis.com/maven2")
         }
         mavenCentral()
         gradlePluginPortal()
-    }
-}
-
-dependencyResolutionManagement {
-    repositoriesMode.set(RepositoriesMode.PREFER_PROJECT)
-    repositories {
-        google {
-            mavenContent {
-                includeGroupAndSubgroups("androidx")
-                includeGroupAndSubgroups("com.android")
-                includeGroupAndSubgroups("com.google")
-            }
-        }
-        mavenCentral()
     }
 }
 
@@ -38,11 +27,21 @@ plugins {
     id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
 }
 
+dependencyResolutionManagement {
+    repositories {
+        google()
+        if (System.getenv("CI") == "true") {
+            maven("https://maven-central.storage-download.googleapis.com/maven2")
+        }
+        mavenCentral()
+    }
+}
+
 includeBuild("build-logic")
 
 include(":core")
 
-listOf("shared", "android", "desktop", "macos").forEach { name ->
-    include(":$name")
-    project(":$name").projectDir = file("app/$name")
-}
+include(":app:shared")
+include(":app:android")
+include(":app:desktop")
+include(":app:macos")

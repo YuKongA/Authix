@@ -25,7 +25,25 @@ import top.yukonga.authix.icons.NoopIconPackStorage
 import top.yukonga.authix.icons.readZipEntries
 import top.yukonga.authix.otp.InputFailure
 import top.yukonga.authix.otp.OtpAuthUri
-import top.yukonga.authix.resources.*
+import top.yukonga.authix.resources.Res
+import top.yukonga.authix.resources.camera_failed
+import top.yukonga.authix.resources.camera_permission
+import top.yukonga.authix.resources.device_cancelled
+import top.yukonga.authix.resources.device_key_lost
+import top.yukonga.authix.resources.device_key_recoverable
+import top.yukonga.authix.resources.device_lock_needed
+import top.yukonga.authix.resources.device_lockout
+import top.yukonga.authix.resources.device_service_error
+import top.yukonga.authix.resources.device_setup_failed
+import top.yukonga.authix.resources.migration_in_progress
+import top.yukonga.authix.resources.vault_changed
+import top.yukonga.authix.resources.vault_count_limit
+import top.yukonga.authix.resources.vault_invalid
+import top.yukonga.authix.resources.vault_invalid_records
+import top.yukonga.authix.resources.vault_locked
+import top.yukonga.authix.resources.vault_password_invalid
+import top.yukonga.authix.resources.vault_size_limit
+import top.yukonga.authix.resources.vault_storage
 import top.yukonga.authix.security.DeviceBinding
 import top.yukonga.authix.security.DeviceFailure
 import top.yukonga.authix.security.DeviceUnlock
@@ -63,11 +81,30 @@ internal enum class AppDisplay { FOREGROUND, SYSTEM_OVERLAY, HIDDEN }
 internal enum class HomeTab { ACCOUNTS, SETTINGS }
 
 internal enum class Page : NavKey {
-    LOADING, CREATE, LOCKED, HOME, EDIT, REORDER, ICON_PACKS, ENABLE, PASSWORD,
-    CAMERA, IMPORT, QR_AUTH, QR,
-    RESTORE, RESTORE_SETUP, LOCK_SETUP, REMOVE_LOCK,
-    BACKUP_START, BACKUP_AUTH, BACKUP_PASSWORD, BACKUP_DONE,
-    EXPORT_START, EXPORT_AUTH, EXPORT_DONE,
+    LOADING,
+    CREATE,
+    LOCKED,
+    HOME,
+    EDIT,
+    REORDER,
+    ICON_PACKS,
+    ENABLE,
+    PASSWORD,
+    CAMERA,
+    IMPORT,
+    QR_AUTH,
+    QR,
+    RESTORE,
+    RESTORE_SETUP,
+    LOCK_SETUP,
+    REMOVE_LOCK,
+    BACKUP_START,
+    BACKUP_AUTH,
+    BACKUP_PASSWORD,
+    BACKUP_DONE,
+    EXPORT_START,
+    EXPORT_AUTH,
+    EXPORT_DONE,
 }
 
 class AuthixState(
@@ -80,6 +117,7 @@ class AuthixState(
     private val clipboard: CodeClipboard,
 ) {
     private val session = LockSession(elapsed)
+
     // The ViewModel owns this in-memory stack. Never restore an unlocked route from a Bundle.
     internal val navigation = NavController(navBackStackOf(Page.LOADING))
     internal val page: Page get() = navigation.backStack.last() as Page
@@ -118,6 +156,7 @@ class AuthixState(
     private var resumed = false
     internal var display by mutableStateOf(AppDisplay.HIDDEN)
         private set
+
     // A device prompt can take focus without pausing the activity. Its successful result is still valid.
     internal val visible get() = resumed && display != AppDisplay.HIDDEN
     internal var autoPrompt by mutableStateOf(prefs.autoPrompt)
@@ -209,16 +248,20 @@ class AuthixState(
         if (next == Page.REORDER) order = accounts
         when {
             next in stack -> navigation.popUntil { it == next }
+
             next == Page.LOADING || next == Page.LOCKED || next == Page.CREATE || next == Page.HOME -> {
                 navigation.popUntil { it == stack.first() }
                 navigation.replace(next)
             }
-            previous == Page.RESTORE && next == Page.IMPORT ||
-                previous == Page.QR_AUTH && next == Page.QR -> navigation.replace(next)
+
+            (previous == Page.RESTORE && next == Page.IMPORT) ||
+                (previous == Page.QR_AUTH && next == Page.QR) -> navigation.replace(next)
+
             // Backup occupies one stack entry. A write can finish after hide() returns to authorization.
             previous == Page.BACKUP_START || previous == Page.BACKUP_AUTH ||
                 previous == Page.BACKUP_PASSWORD || previous == Page.EXPORT_START ||
                 previous == Page.EXPORT_AUTH -> navigation.replace(next)
+
             else -> navigation.push(next)
         }
         releasePage(previous)
@@ -378,21 +421,30 @@ class AuthixState(
                 }
                 error = when (failure.problem) {
                     DeviceFailure.Problem.NO_LOCK -> Res.string.device_lock_needed
+
                     DeviceFailure.Problem.CANCELLED -> Res.string.device_cancelled
+
                     DeviceFailure.Problem.LOCKOUT -> Res.string.device_lockout
+
                     DeviceFailure.Problem.INVALIDATED -> when (page) {
                         Page.CREATE, Page.RESTORE_SETUP, Page.LOCK_SETUP, Page.ENABLE -> Res.string.device_setup_failed
                         else -> if (protection == Protection.COMBINED) Res.string.device_key_recoverable else Res.string.device_key_lost
                     }
+
                     DeviceFailure.Problem.UNAVAILABLE -> Res.string.device_service_error
                 }
             } catch (failure: VaultException) {
                 error = when (failure.reason) {
                     VaultException.Reason.INVALID -> if (protection?.hasPassword == true) {
                         Res.string.vault_password_invalid
-                    } else Res.string.vault_invalid
+                    } else {
+                        Res.string.vault_invalid
+                    }
+
                     VaultException.Reason.STORAGE -> Res.string.vault_storage
+
                     VaultException.Reason.LOCKED -> Res.string.vault_locked
+
                     VaultException.Reason.STALE, VaultException.Reason.EXISTS -> Res.string.vault_changed
                 }
             } finally {
@@ -405,7 +457,9 @@ class AuthixState(
         if (page == Page.CREATE && fileWaiting) return@perform
         when (page) {
             Page.CREATE, Page.RESTORE_SETUP -> {
-                val initial = if (page == Page.CREATE) emptyList() else {
+                val initial = if (page == Page.CREATE) {
+                    emptyList()
+                } else {
                     val current = preview?.takeIf { it.canRestore } ?: throw TransferFailure(TransferFailure.Reason.PREVIEW_REQUIRED)
                     current.rows.map { it.account }
                 }
@@ -414,11 +468,13 @@ class AuthixState(
                 accounts = initial
                 go(Page.HOME)
             }
+
             Page.LOCK_SETUP -> {
                 store.changeLock(automatic, access)
                 protection = access.protection
                 go(Page.HOME)
             }
+
             else -> return@perform
         }
     }
@@ -448,16 +504,19 @@ class AuthixState(
                 document = null
                 decodeAccounts(file)
             }
+
             is ImageInput -> {
                 fileWaiting = false
                 document = null
                 acceptCode(file.read())
             }
+
             is BackupInput -> {
                 fileWaiting = false
                 creatingFromBackup = false
                 go(Page.RESTORE)
             }
+
             else -> Unit
         }
     }
@@ -545,12 +604,14 @@ class AuthixState(
         val lockedWhileChoosing = request != generation
         val expected = if (lockedWhileChoosing) {
             page == Page.LOCKED || page == Page.LOADING || page == Page.CREATE
-        } else when (file) {
-            is ImageInput -> onAccounts
-            is IconPackInput -> onSettings || page == Page.ICON_PACKS
-            is AccountInput, is BackupInput -> page == Page.CREATE || page == Page.HOME
-            is AccountOutput -> page == Page.EXPORT_START
-            is BackupOutput -> page == Page.BACKUP_START
+        } else {
+            when (file) {
+                is ImageInput -> onAccounts
+                is IconPackInput -> onSettings || page == Page.ICON_PACKS
+                is AccountInput, is BackupInput -> page == Page.CREATE || page == Page.HOME
+                is AccountOutput -> page == Page.EXPORT_START
+                is BackupOutput -> page == Page.BACKUP_START
+            }
         }
         if (!expected) return
         discardFile()
@@ -571,20 +632,26 @@ class AuthixState(
                 document = null
                 if (onAccounts) perform { acceptCode(file.read()) }
             }
+
             is AccountInput -> {
                 document = null
                 importAccounts(file)
             }
+
             is IconPackInput -> {
                 document = null
                 if (page == Page.HOME || page == Page.ICON_PACKS) importIconPack(file)
             }
+
             is BackupInput -> {
                 creatingFromBackup = page == Page.CREATE
                 go(Page.RESTORE)
             }
+
             is BackupOutput -> if (page == Page.CREATE) discardFile() else go(Page.BACKUP_AUTH)
+
             is AccountOutput -> if (accounts.isEmpty()) discardFile() else go(Page.EXPORT_AUTH)
+
             null -> Unit
         }
     }
@@ -670,8 +737,14 @@ class AuthixState(
                 AccountFormat.CSV -> ImportPreview.Source.CSV
                 AccountFormat.TXT -> ImportPreview.Source.TXT
             }
-            preview = ImportPreview(source, accounts, decoded.accounts, freshRestore = fresh,
-                fileIssues = decoded.issues, skippedWithoutOtp = decoded.skipped)
+            preview = ImportPreview(
+                source,
+                accounts,
+                decoded.accounts,
+                freshRestore = fresh,
+                fileIssues = decoded.issues,
+                skippedWithoutOtp = decoded.skipped,
+            )
             go(Page.IMPORT)
         } finally {
             data.fill(0)
@@ -689,7 +762,10 @@ class AuthixState(
         val data = AccountFiles.encode(target.format, snapshot)
         try {
             if (!visible || page != Page.EXPORT_AUTH || document !== target || snapshot !== accounts ||
-                !session.consume(grant, purpose)) throw TransferFailure(TransferFailure.Reason.AUTH_EXPIRED)
+                !session.consume(grant, purpose)
+            ) {
+                throw TransferFailure(TransferFailure.Reason.AUTH_EXPIRED)
+            }
             writeFile(Page.EXPORT_START, Page.EXPORT_DONE) { target.write(data) }
         } finally {
             data.fill(0)
@@ -739,7 +815,10 @@ class AuthixState(
         writeFile(Page.BACKUP_START, Page.BACKUP_DONE) {
             val data = BackupV1.encode(snapshot, password)
             if (grant == null || !visible || page != Page.BACKUP_PASSWORD || snapshot !== accounts ||
-                !session.consume(grant, "backup")) throw TransferFailure(TransferFailure.Reason.AUTH_EXPIRED)
+                !session.consume(grant, "backup")
+            ) {
+                throw TransferFailure(TransferFailure.Reason.AUTH_EXPIRED)
+            }
             target.write(data)
         }
     }
@@ -758,6 +837,7 @@ class AuthixState(
                         error = null
                         progress = result
                     }
+
                     is MigrationResult.Complete -> {
                         progress = null
                         preview = ImportPreview(ImportPreview.Source.GOOGLE, accounts, result.accounts, result.rejected)
@@ -880,7 +960,9 @@ class AuthixState(
         if (protection == Protection.COMBINED) {
             if (binding != DeviceBinding.INVALIDATED) return@perform
             store.rebindDevice(password, device)
-        } else store.enableDevice(password, device)
+        } else {
+            store.enableDevice(password, device)
+        }
         binding = DeviceBinding.READY
         protection = Protection.COMBINED
         go(Page.HOME)
@@ -897,7 +979,9 @@ class AuthixState(
         if (protection == Protection.DEVICE) {
             store.addPassword(device, new)
             protection = Protection.COMBINED
-        } else store.changePassword(old, new)
+        } else {
+            store.changePassword(old, new)
+        }
         go(Page.HOME)
     }
 

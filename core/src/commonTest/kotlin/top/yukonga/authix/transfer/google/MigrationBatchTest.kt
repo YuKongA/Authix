@@ -3,14 +3,21 @@ package top.yukonga.authix.transfer.google
 import top.yukonga.authix.crypto.Algorithm
 import top.yukonga.authix.transfer.TransferFailure
 import top.yukonga.authix.transfer.TransferFailure.Reason
-import top.yukonga.authix.transfer.google.MigrationRejection.Reason as Rejection
 import kotlin.io.encoding.Base64
-import kotlin.test.*
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import top.yukonga.authix.transfer.google.MigrationRejection.Reason as Rejection
 
 class MigrationBatchTest {
     // Public synthetic vector: https://github.com/Bubka/2FAuth/blob/master/tests/Data/MigrationTestData.php#L7
     private val prefix = "otpauth-migration://offline?data="
     private val single = prefix + "CiQKCgcNEp61iE2P0RYSB2FjY291bnQaB3NlcnZpY2UgASgBMAIKLAoKBw0SnrWITY/RFhILYWNjb3VudF9iaXMaC3NlcnZpY2VfYmlzIAEoATACEAEYASAA"
+
     // The same two records, each with its own page header, batch ID 42.
     private val first = prefix + "CiQKCgcNEp61iE2P0RYSB2FjY291bnQaB3NlcnZpY2UgASgBMAIQARgCIAAoKg=="
     private val last = prefix + "CiwKCgcNEp61iE2P0RYSC2FjY291bnRfYmlzGgtzZXJ2aWNlX2JpcyABKAEwAhABGAIgASgq"
@@ -154,8 +161,12 @@ class MigrationBatchTest {
             rejected(uri(entry + metadata), Reason.MIGRATION_VERSION)
         }
         for (metadata in listOf(
-            "10012000", "100118002000", "100118012001", "100118022000",
-            "100118022000288080808010", "10011802200028ffffffffffffffffff02",
+            "10012000",
+            "100118002000",
+            "100118012001",
+            "100118022000",
+            "100118022000288080808010",
+            "10011802200028ffffffffffffffffff02",
         )) {
             rejected(uri(entry + metadata), Reason.MIGRATION_INVALID)
         }

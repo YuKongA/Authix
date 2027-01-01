@@ -1,5 +1,3 @@
-package top.yukonga.authix.buildlogic
-
 import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
 
 /**
@@ -16,6 +14,8 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
  *         ├── iosMain (iosArm64Main, iosSimulatorArm64Main)
  *         └── macosMain (macosArm64Main)
  * ```
+ *
+ * Call this after declaring targets so that target-specific source set accessors exist.
  */
 fun KotlinMultiplatformExtension.applyAuthixSourceSetHierarchy() {
     sourceSets.apply {

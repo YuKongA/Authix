@@ -42,11 +42,13 @@ object AccountCodec {
             offset += 16
             labels[i].forEach(::field)
             field(account.otp.secret)
-            number(when (account.otp.algorithm) {
-                Algorithm.SHA1 -> 1
-                Algorithm.SHA256 -> 2
-                Algorithm.SHA512 -> 3
-            })
+            number(
+                when (account.otp.algorithm) {
+                    Algorithm.SHA1 -> 1
+                    Algorithm.SHA256 -> 2
+                    Algorithm.SHA512 -> 3
+                },
+            )
             number(account.otp.digits)
             number(account.otp.period)
         }

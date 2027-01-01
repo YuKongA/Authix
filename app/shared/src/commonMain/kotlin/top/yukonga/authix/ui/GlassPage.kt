@@ -1,7 +1,25 @@
 package top.yukonga.authix.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.add
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.captionBar
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -34,7 +52,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 
 @Composable
-internal fun BarAction(symbol: VariableSymbol, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun BarAction(symbol: VariableSymbol, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     GlassIconButton(onClick, modifier) {
         Symbol(symbol, label, Modifier.size(28.dp), tint = MiuixTheme.colorScheme.onSurface)
     }
@@ -49,7 +67,8 @@ internal fun GlassBackButton(label: String, onBack: () -> Unit, modifier: Modifi
     val direction = LocalLayoutDirection.current
     GlassIconButton(onClick = onBack, modifier = modifier) {
         Symbol(
-            MiuixIcons.Symbol.ChevronBackward, label,
+            MiuixIcons.Symbol.ChevronBackward,
+            label,
             Modifier.size(28.dp).graphicsLayer { scaleX = if (direction == LayoutDirection.Rtl) -1f else 1f },
             tint = MiuixTheme.colorScheme.onSurface,
         )
@@ -59,8 +78,7 @@ internal fun GlassBackButton(label: String, onBack: () -> Unit, modifier: Modifi
 @Composable
 internal fun safeInsets() = WindowInsets.systemBars.union(WindowInsets.displayCutout).union(WindowInsets.captionBar)
 
-internal fun useNavigationRail(width: Dp, height: Dp, usableWidth: Dp) =
-    usableWidth >= 600.dp && (width >= 840.dp || height < width * 1.2f)
+internal fun useNavigationRail(width: Dp, height: Dp, usableWidth: Dp) = usableWidth >= 600.dp && (width >= 840.dp || height < width * 1.2f)
 
 internal fun adaptiveLayout(width: Dp, height: Dp, usableWidth: Dp) = AdaptiveLayout(
     wide = useNavigationRail(width, height, usableWidth),
@@ -73,8 +91,11 @@ internal fun isWideLayout(): Boolean {
     val direction = LocalLayoutDirection.current
     val window = LocalWindowInfo.current.containerDpSize
     val margins = safeInsets().asPaddingValues()
-    return useNavigationRail(window.width, window.height,
-        window.width - margins.calculateLeftPadding(direction) - margins.calculateRightPadding(direction))
+    return useNavigationRail(
+        window.width,
+        window.height,
+        window.width - margins.calculateLeftPadding(direction) - margins.calculateRightPadding(direction),
+    )
 }
 
 // Keep the spring outside the bar connection: only real scrolling may collapse the title.
@@ -90,9 +111,9 @@ internal fun GlassPage(
     title: String,
     scrolled: Boolean,
     modifier: Modifier = Modifier,
+    barModifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
     backLabel: String = stringResource(Res.string.back),
-    barModifier: Modifier = Modifier,
     scroll: ScrollBehavior? = null,
     actions: @Composable RowScope.() -> Unit = {},
     tabs: @Composable (LayerBackdrop?) -> Unit = {},

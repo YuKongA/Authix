@@ -13,5 +13,6 @@ interface TransferHost {
     fun chooseImage()
     fun requestCamera()
     suspend fun encode(value: String): QrMatrix
+
     @Composable fun Camera()
 }

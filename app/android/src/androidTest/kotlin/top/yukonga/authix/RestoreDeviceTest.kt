@@ -19,18 +19,18 @@ import top.yukonga.authix.storage.AtomicVaultFile
 import top.yukonga.authix.storage.writeVerifiedDocument
 import top.yukonga.authix.transfer.ImportPreview
 import top.yukonga.authix.transfer.TransferFailure
-import top.yukonga.authix.transfer.TransferFailure.Reason as TransferReason
 import top.yukonga.authix.transfer.backup.BackupV1
+import top.yukonga.authix.vault.Protection
+import top.yukonga.authix.vault.VaultAccess
 import top.yukonga.authix.vault.VaultException
 import top.yukonga.authix.vault.VaultException.Reason
-import top.yukonga.authix.vault.VaultAccess
-import top.yukonga.authix.vault.Protection
 import top.yukonga.authix.vault.VaultStore
 import java.io.File
 import java.io.FileDescriptor
 import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.file.Files
+import top.yukonga.authix.transfer.TransferFailure.Reason as TransferReason
 
 class RestoreDeviceTest {
     private val backup = "独立文件测试口令"
@@ -84,8 +84,7 @@ class RestoreDeviceTest {
         repository.save(current, createWith = VaultAccess.Password(original))
         val initial = checkNotNull(storage.read())
         val file = BackupV1.encode(portable, backup)
-        suspend fun preview(bytes: ByteArray, password: String) =
-            ImportPreview(ImportPreview.Source.BACKUP, current, BackupV1.decode(bytes, password))
+        suspend fun preview(bytes: ByteArray, password: String) = ImportPreview(ImportPreview.Source.BACKUP, current, BackupV1.decode(bytes, password))
         suspend fun reject(reason: TransferReason, bytes: ByteArray, password: String = backup) {
             try {
                 preview(bytes, password)
@@ -118,11 +117,14 @@ class RestoreDeviceTest {
         suspend fun failWith(reason: TransferReason) {
             try {
                 writeVerifiedDocument(data, false, { output.inputStream() }) { mode ->
-                    if (mode == "wt") output.outputStream()
-                    else object : FileOutputStream(output) {
-                        override fun write(bytes: ByteArray, off: Int, len: Int) {
-                            super.write(bytes, off, len / 2)
-                            if (reason != TransferReason.ACCOUNT_FILE_VERIFY) throw IOException("out of space")
+                    if (mode == "wt") {
+                        output.outputStream()
+                    } else {
+                        object : FileOutputStream(output) {
+                            override fun write(bytes: ByteArray, off: Int, len: Int) {
+                                super.write(bytes, off, len / 2)
+                                if (reason != TransferReason.ACCOUNT_FILE_VERIFY) throw IOException("out of space")
+                            }
                         }
                     }
                 }
@@ -150,12 +152,15 @@ class RestoreDeviceTest {
             val job = launch {
                 val owner = coroutineContext[kotlinx.coroutines.Job]!!
                 writeVerifiedDocument(ByteArray(20 * 1024) { 1 }, false, { document.inputStream() }) { mode ->
-                    if (mode == "wt") document.outputStream()
-                    else object : FileOutputStream(document) {
-                        override fun write(bytes: ByteArray, off: Int, len: Int) {
-                            super.write(bytes, off, len)
-                            started.complete(Unit)
-                            owner.cancel()
+                    if (mode == "wt") {
+                        document.outputStream()
+                    } else {
+                        object : FileOutputStream(document) {
+                            override fun write(bytes: ByteArray, off: Int, len: Int) {
+                                super.write(bytes, off, len)
+                                started.complete(Unit)
+                                owner.cancel()
+                            }
                         }
                     }
                 }

@@ -52,7 +52,9 @@ object AccountFiles {
                 val format = detect(text)
                 when (format) {
                     AccountFormat.JSON -> JsonAccounts.read(text, rows)
+
                     AccountFormat.CSV -> CsvAccounts.read(text, rows)
+
                     AccountFormat.TXT -> text.lineSequence().forEachIndexed { i, line ->
                         val value = line.trim()
                         if (value.isNotEmpty() && !value.startsWith('#')) rows.add(i + 1, mapOf("uri" to value))

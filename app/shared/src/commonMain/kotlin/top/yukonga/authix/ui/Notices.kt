@@ -19,7 +19,17 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -41,7 +51,11 @@ import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import top.yukonga.authix.accounts.AccountCodec
-import top.yukonga.authix.resources.*
+import top.yukonga.authix.resources.Res
+import top.yukonga.authix.resources.account_file_count
+import top.yukonga.authix.resources.dismiss
+import top.yukonga.authix.resources.transfer_backup_count_limit
+import top.yukonga.authix.resources.vault_count_limit
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -226,6 +240,7 @@ private fun NoticeTone.palette(): NoticePalette {
             body = colors.onSurfaceSecondary,
             detail = colors.onSurfaceVariantSummary,
         )
+
         NoticeTone.WARNING -> NoticePalette(
             container = if (dark) Color(0xFF332614) else Color(0xFFFFF4E5),
             accent = if (dark) Color(0xFFFFB74D) else Color(0xFFD97706),
@@ -233,6 +248,7 @@ private fun NoticeTone.palette(): NoticePalette {
             body = if (dark) Color(0xD9FFE0B2) else Color(0xCC5C3409),
             detail = if (dark) Color(0xB3FFE0B2) else Color(0xA65C3409),
         )
+
         NoticeTone.ERROR -> NoticePalette(
             container = lerp(colors.surfaceContainer, colors.error, if (dark) 0.18f else 0.08f),
             accent = colors.error,
@@ -240,6 +256,7 @@ private fun NoticeTone.palette(): NoticePalette {
             body = colors.onErrorContainer,
             detail = colors.onErrorContainer.copy(alpha = 0.8f),
         )
+
         NoticeTone.SUCCESS -> NoticePalette(
             container = if (dark) Color(0xFF152E1E) else Color(0xFFECF9F0),
             accent = if (dark) Color(0xFF5AD08A) else Color(0xFF1B874B),
@@ -247,6 +264,7 @@ private fun NoticeTone.palette(): NoticePalette {
             body = if (dark) Color(0xD9D2F5DF) else Color(0xCC1B4D31),
             detail = if (dark) Color(0xB3D2F5DF) else Color(0xA61B4D31),
         )
+
         NoticeTone.NEUTRAL -> NoticePalette(
             container = colors.surfaceContainerHigh,
             accent = colors.onSurfaceVariantSummary,
@@ -261,6 +279,7 @@ private fun NoticeTone.palette(): NoticePalette {
 internal fun errorMessage(message: StringResource): String = when (message) {
     Res.string.vault_count_limit, Res.string.transfer_backup_count_limit, Res.string.account_file_count ->
         stringResource(message, AccountCodec.MAX_COUNT)
+
     else -> stringResource(message)
 }
 

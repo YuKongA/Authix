@@ -29,7 +29,9 @@ internal fun decodeMigrationPage(uri: String): MigrationPage {
             encoded[length++] = if (c == '%') {
                 if (src + 2 > uri.length) invalid()
                 (hex(uri[src++]) * 16 + hex(uri[src++])).toByte()
-            } else c.code.toByte()
+            } else {
+                c.code.toByte()
+            }
         }
         if (length == 0 || length % 4 != 0) invalid()
         val bytes = ByteArray(length / 4 * 3)
@@ -72,16 +74,21 @@ internal class MigrationPage(private val bytes: ByteArray, private val size: Int
                     if (entries.size == MAX_PER_PAGE) throw TransferFailure(Reason.MIGRATION_ACCOUNT_LIMIT)
                     entries.add(input.field().entry())
                 }
+
                 0x10 -> version = input.int32()
+
                 0x18 -> count = input.int32()
+
                 0x20 -> page = input.int32()
+
                 0x28 -> batch = input.int32()
+
                 else -> invalid()
             }
         }
         if (version != 1) throw TransferFailure(Reason.MIGRATION_VERSION)
         if (count > MAX_PAGES) throw TransferFailure(Reason.MIGRATION_PAGE_LIMIT)
-        if (entries.isEmpty() || page !in 0 until count || count > 1 && batch == null) invalid()
+        if (entries.isEmpty() || page !in 0 until count || (count > 1 && batch == null)) invalid()
         id = batch ?: 0
         total = count
         index = page
@@ -125,7 +132,9 @@ private class Entry {
         }
         val label = if (issuer.isNotEmpty() && name.startsWith("$issuer:")) {
             name.substring(issuer.length + 1).trimStart(' ')
-        } else name
+        } else {
+            name
+        }
         val secret = bytes.copyOfRange(secretStart, secretEnd)
         var added = false
         try {
@@ -167,7 +176,7 @@ private class Reader(private val bytes: ByteArray, private var pos: Int, private
         var value = 0L
         for (shift in 0..63 step 7) {
             val b = byte()
-            if (shift == 63 && b != 1 || shift > 0 && b == 0) invalid()
+            if ((shift == 63 && b != 1) || (shift > 0 && b == 0)) invalid()
             value = value or ((b and 127).toLong() shl shift)
             if (b < 128) return value
         }
@@ -201,12 +210,19 @@ private class Reader(private val bytes: ByteArray, private var pos: Int, private
                     entry.secretStart = secret.pos
                     entry.secretEnd = secret.end
                 }
+
                 0x12 -> entry.name = field().text()
+
                 0x1a -> entry.issuer = field().text()
+
                 0x20 -> entry.algorithm = int32()
+
                 0x28 -> entry.digits = int32()
+
                 0x30 -> entry.type = int32()
+
                 0x38 -> entry.counter = varint()
+
                 else -> invalid()
             }
         }

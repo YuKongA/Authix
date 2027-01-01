@@ -112,7 +112,9 @@ class FileIconPackStorage(private val directory: File) : IconPackStorage {
                 } catch (_: Exception) {
                     emptyList()
                 }
-            } else emptyList()
+            } else {
+                emptyList()
+            }
 
             for (key in orderedKeys) {
                 if (!seenKeys.add(key)) continue

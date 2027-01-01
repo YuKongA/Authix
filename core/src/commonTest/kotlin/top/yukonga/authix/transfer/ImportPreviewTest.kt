@@ -4,7 +4,11 @@ import top.yukonga.authix.accounts.Account
 import top.yukonga.authix.otp.Otp
 import top.yukonga.authix.transfer.ImportPreview.Source
 import top.yukonga.authix.transfer.TransferFailure.Reason
-import kotlin.test.*
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNotEquals
 
 class ImportPreviewTest {
     private fun account(name: String, secret: Int = 1) = Account(Otp("Example", name, byteArrayOf(secret.toByte())))

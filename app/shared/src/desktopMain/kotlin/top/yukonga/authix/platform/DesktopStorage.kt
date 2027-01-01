@@ -13,12 +13,14 @@ internal object DesktopStorage {
         val home = System.getProperty("user.home").orEmpty()
         return when {
             os.contains("mac") -> File(home, "Library/Application Support/Authix")
+
             os.contains("win") -> {
                 val base = System.getenv("LOCALAPPDATA")?.takeIf { it.isNotBlank() }
                     ?: System.getenv("APPDATA")?.takeIf { it.isNotBlank() }
                     ?: home
                 File(base, "Authix")
             }
+
             else -> {
                 val xdg = System.getenv("XDG_DATA_HOME")?.takeIf { it.isNotBlank() }
                 if (xdg != null) File(xdg, "authix") else File(home, ".local/share/authix")
@@ -31,12 +33,14 @@ internal object DesktopStorage {
         val home = System.getProperty("user.home").orEmpty()
         return when {
             os.contains("mac") -> File(home, "Library/Application Support/Authix")
+
             os.contains("win") -> {
                 val base = System.getenv("APPDATA")?.takeIf { it.isNotBlank() }
                     ?: System.getenv("LOCALAPPDATA")?.takeIf { it.isNotBlank() }
                     ?: home
                 File(base, "Authix")
             }
+
             else -> {
                 val xdg = System.getenv("XDG_CONFIG_HOME")?.takeIf { it.isNotBlank() }
                 if (xdg != null) File(xdg, "authix") else File(home, ".config/authix")

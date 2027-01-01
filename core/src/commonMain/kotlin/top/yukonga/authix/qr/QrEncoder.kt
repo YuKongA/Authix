@@ -92,8 +92,7 @@ object QrEncoder {
         return result
     }
 
-    private fun dataCodewordsCount(version: Int, level: EcLevel): Int =
-        rawDataModules(version) / 8 - level.eccPerBlock[version] * level.numBlocks[version]
+    private fun dataCodewordsCount(version: Int, level: EcLevel): Int = rawDataModules(version) / 8 - level.eccPerBlock[version] * level.numBlocks[version]
 
     private fun encodeDataCodewords(payload: ByteArray, version: Int, level: EcLevel): ByteArray {
         val capacityBytes = dataCodewordsCount(version, level)
@@ -294,7 +293,9 @@ object QrEncoder {
                     if (!isFunction[idx]) {
                         val dark = if (bitIndex < totalBits) {
                             ((codewords[bitIndex ushr 3].toInt() ushr (7 - (bitIndex and 7))) and 1) != 0
-                        } else false
+                        } else {
+                            false
+                        }
                         modules[idx] = dark
                         bitIndex++
                     }
@@ -417,7 +418,11 @@ object QrEncoder {
                 val color = modules[y * size + x]
                 if (color == runColor) {
                     runLen++
-                    if (runLen == 5) score += 3 else if (runLen > 5) score++
+                    if (runLen == 5) {
+                        score += 3
+                    } else if (runLen > 5) {
+                        score++
+                    }
                 } else {
                     finderPenaltyAddHistory(runLen)
                     if (!runColor) score += finderPenaltyCountPatterns() * 40
@@ -439,7 +444,11 @@ object QrEncoder {
                 val color = modules[y * size + x]
                 if (color == runColor) {
                     runLen++
-                    if (runLen == 5) score += 3 else if (runLen > 5) score++
+                    if (runLen == 5) {
+                        score += 3
+                    } else if (runLen > 5) {
+                        score++
+                    }
                 } else {
                     finderPenaltyAddHistory(runLen)
                     if (!runColor) score += finderPenaltyCountPatterns() * 40
@@ -459,7 +468,9 @@ object QrEncoder {
                 if (c == modules[y * size + x + 1] &&
                     c == modules[(y + 1) * size + x] &&
                     c == modules[(y + 1) * size + x + 1]
-                ) score += 3
+                ) {
+                    score += 3
+                }
             }
         }
 

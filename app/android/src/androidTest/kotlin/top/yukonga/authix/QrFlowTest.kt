@@ -3,7 +3,10 @@ package top.yukonga.authix
 import android.graphics.Bitmap
 import android.graphics.Color
 import kotlinx.coroutines.test.runTest
-import org.junit.Assert.*
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Test
 import top.yukonga.authix.crypto.Algorithm
 import top.yukonga.authix.otp.Otp
@@ -15,7 +18,7 @@ import java.io.ByteArrayOutputStream
 
 class QrFlowTest {
     @Test fun exportedMatrixScansBackFromImage() = runTest {
-        val otp = Otp("服务 A", "测试@example.invalid", byteArrayOf(0,1,2,3,4,5), Algorithm.SHA256, 8, 60)
+        val otp = Otp("服务 A", "测试@example.invalid", byteArrayOf(0, 1, 2, 3, 4, 5), Algorithm.SHA256, 8, 60)
         val matrix = QrImages.encode(OtpAuthUri.encode(otp))
         val side = matrix.side * 6
         val pixels = IntArray(side * side) {

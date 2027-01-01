@@ -99,8 +99,7 @@ class IosTransfers(
         state.permission(state.epoch, granted = false)
     }
 
-    override suspend fun encode(value: String): QrMatrix =
-        withContext(Dispatchers.Default) { AppleQrImages.encode(value) }
+    override suspend fun encode(value: String): QrMatrix = withContext(Dispatchers.Default) { AppleQrImages.encode(value) }
 
     @Composable
     override fun Camera() = Unit
@@ -187,7 +186,8 @@ class IosTransfers(
     private class PickerDelegate(
         private val onPicked: (NSURL?) -> Unit,
         private val onCancelled: () -> Unit,
-    ) : NSObject(), UIDocumentPickerDelegateProtocol {
+    ) : NSObject(),
+        UIDocumentPickerDelegateProtocol {
         override fun documentPicker(controller: UIDocumentPickerViewController, didPickDocumentsAtURLs: List<*>) {
             onPicked(didPickDocumentsAtURLs.firstOrNull() as? NSURL)
         }

@@ -68,8 +68,10 @@ class VaultStoreTest {
         val changed = file.bytes
         assertFalse(enabled.copyOfRange(29, 45).contentEquals(changed.copyOfRange(29, 45)))
         val sealedSize = Crypto.OVERHEAD + payload.size
-        assertContentEquals(initial.copyOfRange(initial.size - sealedSize, initial.size),
-            changed.copyOfRange(changed.size - sealedSize, changed.size))
+        assertContentEquals(
+            initial.copyOfRange(initial.size - sealedSize, initial.size),
+            changed.copyOfRange(changed.size - sealedSize, changed.size),
+        )
         store.lock()
         failure(Reason.INVALID) { store.unlock(VaultAccess.Password(password)) }
         assertContentEquals(payload, store.unlock(VaultAccess.Device(device)))
@@ -353,7 +355,6 @@ class VaultStoreTest {
             borrowed = key
             return Crypto.seal(deviceKey, key, aad)
         }
-        override suspend fun unwrap(wrapped: ByteArray, aad: ByteArray): ByteArray =
-            Crypto.open(deviceKey, wrapped, aad).also { returned = it }
+        override suspend fun unwrap(wrapped: ByteArray, aad: ByteArray): ByteArray = Crypto.open(deviceKey, wrapped, aad).also { returned = it }
     }
 }

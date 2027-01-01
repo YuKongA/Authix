@@ -7,8 +7,7 @@ import top.yukonga.authix.ui.Preferences
 class ApplePreferences(
     private val defaults: NSUserDefaults = NSUserDefaults.standardUserDefaults,
 ) : Preferences {
-    private fun getBool(key: String, default: Boolean): Boolean =
-        if (defaults.objectForKey(key) == null) default else defaults.boolForKey(key)
+    private fun getBool(key: String, default: Boolean): Boolean = if (defaults.objectForKey(key) == null) default else defaults.boolForKey(key)
 
     override var appearance: Appearance
         get() = Appearance.entries.firstOrNull { it.name == defaults.stringForKey("authix.theme") } ?: Appearance.SYSTEM

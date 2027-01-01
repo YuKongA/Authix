@@ -8,7 +8,9 @@ import androidx.camera.lifecycle.awaitInstance
 import androidx.camera.view.PreviewView
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.fragment.app.FragmentActivity
@@ -22,6 +24,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 @Composable
 internal fun QrScanner(activity: FragmentActivity, onRead: (String) -> Unit, onFailure: () -> Unit) {
+    val currentOnRead by rememberUpdatedState(onRead)
+    val currentOnFailure by rememberUpdatedState(onFailure)
     val view = remember(activity) { PreviewView(activity).apply { implementationMode = PreviewView.ImplementationMode.COMPATIBLE } }
     AndroidView(factory = { view }, modifier = Modifier)
     LaunchedEffect(view) {
@@ -45,7 +49,7 @@ internal fun QrScanner(activity: FragmentActivity, onRead: (String) -> Unit, onF
                     buffer.get(luma, 0, minOf(buffer.remaining(), luma.size))
                     val source = PlanarYUVLuminanceSource(luma, stride, frame.height, 0, 0, frame.width, frame.height, false)
                     val value = QrImages.decode(source) ?: return@setAnalyzer
-                    if (sent.compareAndSet(false, true)) activity.mainExecutor.execute { if (isActive) onRead(value) }
+                    if (sent.compareAndSet(false, true)) activity.mainExecutor.execute { if (isActive) currentOnRead(value) }
                 } finally {
                     luma.fill(0)
                     frame.close()
@@ -57,7 +61,7 @@ internal fun QrScanner(activity: FragmentActivity, onRead: (String) -> Unit, onF
             throw cancelled
         } catch (_: Exception) {
             // Camera service, permissions and binding can fail independently of the UI.
-            onFailure()
+            currentOnFailure()
         } finally {
             analysis.clearAnalyzer()
             provider?.unbind(preview, analysis)

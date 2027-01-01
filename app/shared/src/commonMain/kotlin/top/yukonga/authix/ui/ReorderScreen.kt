@@ -8,7 +8,22 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.scrollBy
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.add
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -46,8 +61,24 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
-import top.yukonga.authix.resources.*
-import top.yukonga.miuix.kmp.basic.*
+import top.yukonga.authix.resources.Res
+import top.yukonga.authix.resources.account_drag
+import top.yukonga.authix.resources.account_move_down
+import top.yukonga.authix.resources.account_move_up
+import top.yukonga.authix.resources.account_reorder
+import top.yukonga.authix.resources.account_reorder_hint
+import top.yukonga.authix.resources.account_save_order
+import top.yukonga.authix.resources.account_service_and_name
+import top.yukonga.authix.resources.group_name
+import top.yukonga.authix.resources.working
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.CardDefaults
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.basic.TopAppBarDefaults
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ArrowDown
 import top.yukonga.miuix.kmp.icon.symbol.Menu
@@ -155,8 +186,10 @@ private class DragReorderState(
         val neighbor = when {
             offsetFromSlot > 0f -> visible.firstOrNull { it.index == current.index + 1 }
                 ?.takeIf { currentCenter > it.offset + it.size / 2f }
+
             offsetFromSlot < 0f -> visible.firstOrNull { it.index == current.index - 1 && it.index >= headerCount }
                 ?.takeIf { currentCenter < it.offset + it.size / 2f }
+
             else -> null
         } ?: return
 
@@ -232,10 +265,12 @@ internal fun ReorderScreen(state: AuthixState) {
                     val ratio = ((topTrigger - top) / autoScrollZonePx).coerceIn(0f, 1f)
                     -maxAutoScrollPerSecondPx * ratio * deltaSeconds
                 }
+
                 bottom > bottomTrigger && list.canScrollForward -> {
                     val ratio = ((bottom - bottomTrigger) / autoScrollZonePx).coerceIn(0f, 1f)
                     maxAutoScrollPerSecondPx * ratio * deltaSeconds
                 }
+
                 else -> 0f
             }
             if (scrollDelta != 0f) {
@@ -248,10 +283,14 @@ internal fun ReorderScreen(state: AuthixState) {
     GlassPage(stringResource(Res.string.account_reorder), list.canScrollBackward, onBack = state::back, scroll = bar) { padding ->
         val canEdit = if (active) {
             (!state.busy && !reorder.isDragging).also { snapshot.canEdit = it }
-        } else snapshot.canEdit
+        } else {
+            snapshot.canEdit
+        }
         val canSave = if (active) {
             (canEdit && order.isNotEmpty() && order != state.accounts).also { snapshot.canSave = it }
-        } else snapshot.canSave
+        } else {
+            snapshot.canSave
+        }
         Column(
             Modifier.widthIn(max = 640.dp).fillMaxSize()
                 .padding(bottom = padding.calculateBottomPadding()).consumeWindowInsets(padding)
@@ -292,35 +331,55 @@ internal fun ReorderScreen(state: AuthixState) {
                     val canDrag by rememberUpdatedState(active && !state.busy)
                     var handleCoords by remember(id) { mutableStateOf<LayoutCoordinates?>(null) }
                     val itemModifier = when {
-                        dragging -> Modifier
-                            .fillMaxWidth()
-                            .zIndex(1f)
-                            .graphicsLayer { translationY = reorder.currentTranslationY(id) }
-                        settling -> Modifier
-                            .fillMaxWidth()
-                            .zIndex(1f)
-                            .graphicsLayer { translationY = reorder.settlingOffset.value }
-                        else -> Modifier
-                            .fillMaxWidth()
-                            .animateItem()
+                        dragging ->
+                            Modifier
+                                .fillMaxWidth()
+                                .zIndex(1f)
+                                .graphicsLayer { translationY = reorder.currentTranslationY(id) }
+
+                        settling ->
+                            Modifier
+                                .fillMaxWidth()
+                                .zIndex(1f)
+                                .graphicsLayer { translationY = reorder.settlingOffset.value }
+
+                        else ->
+                            Modifier
+                                .fillMaxWidth()
+                                .animateItem()
                     }
                     Card(itemModifier, colors = CardDefaults.defaultColors(color = cardColor)) {
                         Row(Modifier.padding(start = 16.dp, end = 4.dp).heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
                             if (state.showIcons) {
                                 AccountIcon(otp, state.iconPacks, modifier = Modifier.padding(end = 12.dp), size = 36.dp)
                             }
-                            Column(Modifier.weight(1f).padding(vertical = 10.dp).semantics(mergeDescendants = true) {
-                                customActions = buildList {
-                                    if (canMoveUp) add(CustomAccessibilityAction(up) { state.moveAccount(id, index - 1) })
-                                    if (canMoveDown) add(CustomAccessibilityAction(down) { state.moveAccount(id, index + 1) })
-                                }
-                            }) {
+                            Column(
+                                Modifier.weight(1f).padding(vertical = 10.dp).semantics(mergeDescendants = true) {
+                                    customActions = buildList {
+                                        if (canMoveUp) add(CustomAccessibilityAction(up) { state.moveAccount(id, index - 1) })
+                                        if (canMoveDown) add(CustomAccessibilityAction(down) { state.moveAccount(id, index + 1) })
+                                    }
+                                },
+                            ) {
                                 Text(otp.issuer.ifEmpty { otp.name }, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                if (otp.issuer.isNotEmpty()) Text(otp.name, style = MiuixTheme.textStyles.footnote1,
-                                    color = colors.onSurfaceVariantSummary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                if (account.group.isNotEmpty()) Text(stringResource(Res.string.group_name, account.group),
-                                    style = MiuixTheme.textStyles.footnote1, color = colors.onSurfaceVariantSummary,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (otp.issuer.isNotEmpty()) {
+                                    Text(
+                                        otp.name,
+                                        style = MiuixTheme.textStyles.footnote1,
+                                        color = colors.onSurfaceVariantSummary,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                if (account.group.isNotEmpty()) {
+                                    Text(
+                                        stringResource(Res.string.group_name, account.group),
+                                        style = MiuixTheme.textStyles.footnote1,
+                                        color = colors.onSurfaceVariantSummary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                             }
                             MoveButton(up, canMoveUp, 180f) { state.moveAccount(id, index - 1) }
                             MoveButton(down, canMoveDown, 0f) { state.moveAccount(id, index + 1) }
@@ -359,8 +418,12 @@ internal fun ReorderScreen(state: AuthixState) {
                                     },
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Symbol(MiuixIcons.Symbol.Menu, stringResource(Res.string.account_drag, label), Modifier.size(22.dp),
-                                    tint = handleTint)
+                                Symbol(
+                                    MiuixIcons.Symbol.Menu,
+                                    stringResource(Res.string.account_drag, label),
+                                    Modifier.size(22.dp),
+                                    tint = handleTint,
+                                )
                             }
                         }
                     }
@@ -368,9 +431,13 @@ internal fun ReorderScreen(state: AuthixState) {
             }
             ErrorBanner(state.error, Modifier.padding(top = 12.dp))
             Spacer(Modifier.height(12.dp))
-            TextButton(stringResource(if (state.busy) Res.string.working else Res.string.account_save_order),
-                { if (active && canSave) state.update(order) }, Modifier.fillMaxWidth(), enabled = canSave,
-                colors = ButtonDefaults.textButtonColorsPrimary())
+            TextButton(
+                stringResource(if (state.busy) Res.string.working else Res.string.account_save_order),
+                { if (active && canSave) state.update(order) },
+                Modifier.fillMaxWidth(),
+                enabled = canSave,
+                colors = ButtonDefaults.textButtonColorsPrimary(),
+            )
         }
     }
 }

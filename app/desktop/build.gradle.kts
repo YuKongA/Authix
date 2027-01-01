@@ -1,13 +1,15 @@
 import dev.nucleusframework.desktop.application.dsl.CompressionLevel
 import dev.nucleusframework.desktop.application.dsl.NativeImageOptimization
 import dev.nucleusframework.desktop.application.dsl.TargetFormat
-import top.yukonga.authix.buildlogic.ProjectConfig
 
 plugins {
-    id("authix.multiplatform")
-    id("authix.compose")
-    alias(libs.plugins.compose.hotReload)
+    alias(libs.plugins.composeCompiler)
+    alias(libs.plugins.composeHotReload)
+    alias(libs.plugins.composeMultiplatform)
+    alias(libs.plugins.kotlinMultiplatform)
     alias(libs.plugins.nucleus)
+    id("module.kotlin-jvm-toolchain")
+    id("module.spotless")
 }
 
 kotlin {
@@ -16,8 +18,8 @@ kotlin {
     sourceSets {
         named("desktopMain") {
             dependencies {
-                implementation(projects.shared)
-                implementation(libs.foundation)
+                implementation(projects.app.shared)
+                implementation(libs.jetbrains.compose.foundation)
                 implementation(libs.nucleus.application)
                 implementation(libs.nucleus.window.runtime)
                 implementation(libs.filekit.dialogs)
@@ -38,14 +40,14 @@ nucleus.application {
 
     graalvm {
         isEnabled = true
-        imageName = ProjectConfig.APP_NAME
+        imageName = BuildConfig.APPLICATION_NAME
         optimization = NativeImageOptimization.SIZE
     }
 
     nativeDistributions {
         targetFormats(TargetFormat.Dmg, TargetFormat.Exe, TargetFormat.Msi, TargetFormat.Deb)
-        packageName = ProjectConfig.APP_NAME
-        packageVersion = ProjectConfig.VERSION_NAME
+        packageName = BuildConfig.APPLICATION_NAME
+        packageVersion = BuildConfig.APPLICATION_VERSION_NAME
         description = "Offline-first two-factor authenticator"
         copyright = "Copyright © 2026 YuKongA"
 
@@ -53,7 +55,7 @@ nucleus.application {
         compressionLevel = CompressionLevel.Maximum
 
         macOS {
-            bundleID = ProjectConfig.PACKAGE_NAME
+            bundleID = BuildConfig.APPLICATION_ID
             iconFile = project.file("resources/macos/icon.icns")
         }
         linux {

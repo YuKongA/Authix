@@ -3,7 +3,32 @@ package top.yukonga.authix.ui
 import org.jetbrains.compose.resources.StringResource
 import top.yukonga.authix.otp.InputFailure
 import top.yukonga.authix.otp.InputFailure.Reason
-import top.yukonga.authix.resources.*
+import top.yukonga.authix.resources.Res
+import top.yukonga.authix.resources.validation_account_required
+import top.yukonga.authix.resources.validation_clock_before_epoch
+import top.yukonga.authix.resources.validation_duplicate_link_parameter
+import top.yukonga.authix.resources.validation_export_name_contains_colon
+import top.yukonga.authix.resources.validation_invalid_base32
+import top.yukonga.authix.resources.validation_invalid_digits
+import top.yukonga.authix.resources.validation_invalid_group
+import top.yukonga.authix.resources.validation_invalid_key_length
+import top.yukonga.authix.resources.validation_invalid_label_separator
+import top.yukonga.authix.resources.validation_invalid_link
+import top.yukonga.authix.resources.validation_invalid_link_encoding
+import top.yukonga.authix.resources.validation_invalid_link_parameter
+import top.yukonga.authix.resources.validation_invalid_link_path
+import top.yukonga.authix.resources.validation_invalid_period
+import top.yukonga.authix.resources.validation_key_required
+import top.yukonga.authix.resources.validation_key_too_long
+import top.yukonga.authix.resources.validation_link_missing_key
+import top.yukonga.authix.resources.validation_link_too_long
+import top.yukonga.authix.resources.validation_name_control_character
+import top.yukonga.authix.resources.validation_name_too_long
+import top.yukonga.authix.resources.validation_service_contains_colon
+import top.yukonga.authix.resources.validation_service_mismatch
+import top.yukonga.authix.resources.validation_unsupported_algorithm
+import top.yukonga.authix.resources.validation_unsupported_counter
+import top.yukonga.authix.resources.validation_unsupported_link
 
 internal val InputFailure.messageResource: StringResource
     get() = when (reason) {

@@ -3,7 +3,7 @@ plugins {
 }
 
 dependencies {
-    api(project(":kotlin-conventions"))
-    implementation(libs.kotlin.gradle.plugin)
     implementation(libs.android.gradle.plugin)
+    implementation(libs.kotlin.gradle.plugin)
+    implementation(libs.spotless.plugin.gradle)
 }

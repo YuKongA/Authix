@@ -1,3 +1,6 @@
+// Copyright 2027, Authix contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box

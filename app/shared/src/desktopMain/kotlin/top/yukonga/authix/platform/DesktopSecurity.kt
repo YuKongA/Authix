@@ -71,9 +71,7 @@ class DesktopDeviceUnlock : DeviceUnlock {
 
     override suspend fun removeKey() = Unit
 
-    override suspend fun wrap(key: ByteArray, aad: ByteArray): ByteArray =
-        throw DeviceFailure(Problem.UNAVAILABLE)
+    override suspend fun wrap(key: ByteArray, aad: ByteArray): ByteArray = throw DeviceFailure(Problem.UNAVAILABLE)
 
-    override suspend fun unwrap(wrapped: ByteArray, aad: ByteArray): ByteArray =
-        throw DeviceFailure(Problem.UNAVAILABLE)
+    override suspend fun unwrap(wrapped: ByteArray, aad: ByteArray): ByteArray = throw DeviceFailure(Problem.UNAVAILABLE)
 }

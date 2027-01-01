@@ -75,8 +75,7 @@ class MacosTransfers(
         state.permission(state.epoch, granted = false)
     }
 
-    override suspend fun encode(value: String): QrMatrix =
-        withContext(Dispatchers.Default) { AppleQrImages.encode(value) }
+    override suspend fun encode(value: String): QrMatrix = withContext(Dispatchers.Default) { AppleQrImages.encode(value) }
 
     @Composable
     override fun Camera() = Unit

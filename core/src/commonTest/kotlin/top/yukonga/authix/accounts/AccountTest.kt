@@ -3,7 +3,12 @@ package top.yukonga.authix.accounts
 import kotlinx.coroutines.test.runTest
 import top.yukonga.authix.crypto.Algorithm
 import top.yukonga.authix.otp.Otp
-import kotlin.test.*
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class AccountTest {
     private val first = Account(Otp("Service", "User", byteArrayOf(0, 1)), "个人")

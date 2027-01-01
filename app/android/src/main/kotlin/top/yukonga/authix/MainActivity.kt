@@ -13,9 +13,9 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.core.view.WindowCompat
 import androidx.fragment.app.FragmentActivity
-import top.yukonga.authix.ui.Appearance
 import top.yukonga.authix.security.AndroidDeviceUnlock
 import top.yukonga.authix.security.AppVisibility
+import top.yukonga.authix.ui.Appearance
 import top.yukonga.authix.ui.AuthixContent
 import top.yukonga.authix.ui.AuthixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme

@@ -7,7 +7,6 @@ import top.yukonga.authix.crypto.Algorithm
 import top.yukonga.authix.otp.Otp
 import top.yukonga.authix.transfer.TransferFailure
 import top.yukonga.authix.transfer.TransferFailure.Reason
-import top.yukonga.authix.transfer.plain.FileIssue.Reason as Issue
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -15,6 +14,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
+import top.yukonga.authix.transfer.plain.FileIssue.Reason as Issue
 
 class AccountFilesTest {
     private suspend fun read(text: String) = AccountFiles.decode(text.encodeToByteArray())
@@ -54,13 +54,15 @@ class AccountFilesTest {
     }
 
     @Test fun supportsMissingBitwardenUriLabelsAndPlainKeysButNeverReadsPasswords() = runTest {
-        val result = read("""{"encrypted":false,"items":[
+        val result = read(
+            """{"encrypted":false,"items":[
             {"type":1,"name":"Example","login":{"username":"alice","totp":"otpauth://totp/?secret=MY"}},
             {"type":1,"name":"Second","login":{"username":"bob","totp":"MZXW6","password":"do not import"}},
             {"type":1,"name":"Ignore","login":{"password":"MY","username":"unrelated"}},
             {"type":1,"name":"No login","login":{"totp":"otpauth://totp/No%20login?secret=MY&issuer=No%20login"}},
             {"type":1,"name":"Reject","login":{"totp":"steam://MY"}}
-        ]}""")
+        ]}""",
+        )
         assertEquals(1, result.skipped)
         assertEquals(listOf("alice", "bob", "No login"), result.accounts.map { it.otp.name })
         assertEquals("Example", result.accounts.first().otp.issuer)
@@ -76,10 +78,12 @@ class AccountFilesTest {
     }
 
     @Test fun linksIsolateBadRecordsAndKeepSourceLineNumbers() = runTest {
-        val result = read("\uFEFF# Ente\r\n\r\notpauth://totp/First:a?secret=MY&issuer=First\r\n" +
-            "otpauth://hotp/b?counter=4&secret=MY\nnot-a-link\n" +
-            "otpauth://totp/Example:amy%2Btwo?period=60&algorithm=SHA-256&digits=8&secret=MZXW6&codeDisplay=%7B%7D\n" +
-            "otpauth://totp/c?secret=MY&secret=MZXW6\notpauth://totp/d?secret=MY&digits=7")
+        val result = read(
+            "\uFEFF# Ente\r\n\r\notpauth://totp/First:a?secret=MY&issuer=First\r\n" +
+                "otpauth://hotp/b?counter=4&secret=MY\nnot-a-link\n" +
+                "otpauth://totp/Example:amy%2Btwo?period=60&algorithm=SHA-256&digits=8&secret=MZXW6&codeDisplay=%7B%7D\n" +
+                "otpauth://totp/c?secret=MY&secret=MZXW6\notpauth://totp/d?secret=MY&digits=7",
+        )
         assertEquals(AccountFormat.TXT, result.format)
         assertEquals(listOf("a", "amy+two"), result.accounts.map { it.otp.name })
         assertEquals(8, result.accounts.last().otp.digits)
@@ -92,9 +96,11 @@ class AccountFilesTest {
     }
 
     @Test fun importedLinksPreserveLiteralPlusesAndRecognizeFormEncodedIssuerSpaces() = runTest {
-        val result = read("otpauth://totp/A%20B:user%2Btag?secret=MY&issuer=A+B\n" +
-            "otpauth://totp/A%2BB:user?secret=MY&issuer=A%2BB\n" +
-            "otpauth://totp/A:user?secret=MY&issuer=Other")
+        val result = read(
+            "otpauth://totp/A%20B:user%2Btag?secret=MY&issuer=A+B\n" +
+                "otpauth://totp/A%2BB:user?secret=MY&issuer=A%2BB\n" +
+                "otpauth://totp/A:user?secret=MY&issuer=Other",
+        )
         assertEquals(listOf("A B", "A+B"), result.accounts.map { it.otp.issuer })
         assertEquals("user+tag", result.accounts.first().otp.name)
         assertEquals(listOf(FileIssue(3, Issue.CONFLICT)), result.issues)

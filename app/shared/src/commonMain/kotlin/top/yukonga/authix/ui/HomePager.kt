@@ -1,12 +1,31 @@
 package top.yukonga.authix.ui
 
 import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.exclude
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerState
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -21,14 +40,24 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
-import top.yukonga.authix.resources.*
+import top.yukonga.authix.resources.Res
+import top.yukonga.authix.resources.account_title
+import top.yukonga.authix.resources.collapse_rail
+import top.yukonga.authix.resources.expand_rail
+import top.yukonga.authix.resources.settings
 import top.yukonga.authix.security.DeviceUnlock
 import top.yukonga.authix.transfer.TransferHost
 import top.yukonga.authix.ui.security.SettingsScreen
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
-import top.yukonga.miuix.kmp.glass.*
+import top.yukonga.miuix.kmp.glass.GlassNavigationBar
+import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
+import top.yukonga.miuix.kmp.glass.GlassNavigationItem
+import top.yukonga.miuix.kmp.glass.GlassNavigationRail
+import top.yukonga.miuix.kmp.glass.GlassNavigationRailDefaults
+import top.yukonga.miuix.kmp.glass.GlassNavigationRailState
+import top.yukonga.miuix.kmp.glass.rememberGlassNavigationRailState
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.PrivacySecurity
 import top.yukonga.miuix.kmp.icon.symbol.SettingsFill
@@ -47,8 +76,11 @@ internal class HomeInsets(val rail: GlassNavigationRailState?, private val paddi
     }
 
     val searchTop: () -> Dp = {
-        if (rail == null) 0.dp
-        else (GlassNavigationRailDefaults.CollapsedTop + GlassNavigationRailDefaults.CollapsedHeight + 4.dp) * (1f - rail.progress)
+        if (rail == null) {
+            0.dp
+        } else {
+            (GlassNavigationRailDefaults.CollapsedTop + GlassNavigationRailDefaults.CollapsedHeight + 4.dp) * (1f - rail.progress)
+        }
     }
 
     override fun getLeft(density: Density, layoutDirection: LayoutDirection) = if (layoutDirection == LayoutDirection.Ltr) start(density) else 0
@@ -166,7 +198,9 @@ internal fun HomePager(state: AuthixState, device: DeviceUnlock, transfers: Tran
                                     }
                                 }
                             }
-                        } else null,
+                        } else {
+                            null
+                        },
                     )
                 }
             }
@@ -180,8 +214,11 @@ internal fun HomePager(state: AuthixState, device: DeviceUnlock, transfers: Tran
                     .pagerGestureOverride(pager, fling, enabled = canSwipe && crossAxis)
                     .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier),
                 userScrollEnabled = canSwipe && !crossAxis,
-                pageNestedScrollConnection = if (crossAxis) PagerGestureNestedScrollConnection
-                    else PagerDefaults.pageNestedScrollConnection(pager, Orientation.Horizontal),
+                pageNestedScrollConnection = if (crossAxis) {
+                    PagerGestureNestedScrollConnection
+                } else {
+                    PagerDefaults.pageNestedScrollConnection(pager, Orientation.Horizontal)
+                },
                 flingBehavior = fling,
                 beyondViewportPageCount = 1,
                 overscrollEffect = null,

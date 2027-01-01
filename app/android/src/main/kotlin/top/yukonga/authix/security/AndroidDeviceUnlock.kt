@@ -57,28 +57,41 @@ internal class AndroidDeviceUnlock(private val activity: FragmentActivity) : Dev
     private suspend fun authenticate(cipher: Cipher, title: String) = withContext(Dispatchers.Main.immediate) {
         if (!activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) throw DeviceFailure(Problem.CANCELLED)
         suspendCancellableCoroutine { continuation ->
-            val prompt = BiometricPrompt(activity, object : BiometricPrompt.AuthenticationCallback() {
-                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                    if (!continuation.isActive) return
-                    cancelPrompt = null
-                    if (result.cryptoObject?.cipher === cipher) continuation.resume(Unit)
-                    else continuation.resumeWithException(DeviceFailure(Problem.UNAVAILABLE))
-                }
-
-                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                    if (!continuation.isActive) return
-                    cancelPrompt = null
-                    val problem = when (errorCode) {
-                        BiometricPrompt.ERROR_USER_CANCELED, BiometricPrompt.ERROR_CANCELED,
-                        BiometricPrompt.ERROR_NEGATIVE_BUTTON -> Problem.CANCELLED
-                        BiometricPrompt.ERROR_LOCKOUT, BiometricPrompt.ERROR_LOCKOUT_PERMANENT -> Problem.LOCKOUT
-                        BiometricPrompt.ERROR_NO_DEVICE_CREDENTIAL -> Problem.NO_LOCK
-                        else -> Problem.UNAVAILABLE
+            val prompt = BiometricPrompt(
+                activity,
+                object : BiometricPrompt.AuthenticationCallback() {
+                    override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                        if (!continuation.isActive) return
+                        cancelPrompt = null
+                        if (result.cryptoObject?.cipher === cipher) {
+                            continuation.resume(Unit)
+                        } else {
+                            continuation.resumeWithException(DeviceFailure(Problem.UNAVAILABLE))
+                        }
                     }
-                    continuation.resumeWithException(DeviceFailure(problem))
-                }
-            })
-            val cancel = { continuation.cancel(); Unit }
+
+                    override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                        if (!continuation.isActive) return
+                        cancelPrompt = null
+                        val problem = when (errorCode) {
+                            BiometricPrompt.ERROR_USER_CANCELED, BiometricPrompt.ERROR_CANCELED,
+                            BiometricPrompt.ERROR_NEGATIVE_BUTTON,
+                            -> Problem.CANCELLED
+
+                            BiometricPrompt.ERROR_LOCKOUT, BiometricPrompt.ERROR_LOCKOUT_PERMANENT -> Problem.LOCKOUT
+
+                            BiometricPrompt.ERROR_NO_DEVICE_CREDENTIAL -> Problem.NO_LOCK
+
+                            else -> Problem.UNAVAILABLE
+                        }
+                        continuation.resumeWithException(DeviceFailure(problem))
+                    }
+                },
+            )
+            val cancel = {
+                continuation.cancel()
+                Unit
+            }
             cancelPrompt = cancel
             continuation.invokeOnCancellation {
                 activity.mainExecutor.execute {

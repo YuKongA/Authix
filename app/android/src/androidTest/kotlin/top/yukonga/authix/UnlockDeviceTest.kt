@@ -11,7 +11,12 @@ import org.jetbrains.compose.resources.getString
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
-import top.yukonga.authix.resources.*
+import top.yukonga.authix.resources.Res
+import top.yukonga.authix.resources.app_name
+import top.yukonga.authix.resources.lock_delay
+import top.yukonga.authix.resources.skip_lock
+import top.yukonga.authix.resources.unlock
+import top.yukonga.authix.resources.use_device
 
 internal fun label(resource: StringResource): String = runBlocking { getString(resource) }
 

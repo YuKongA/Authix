@@ -26,7 +26,9 @@ class ImportPreview(
         rows = if (freshRestore) {
             require(original.isEmpty())
             incoming.map { Row(it, Match.NEW) }
-        } else classify(incoming)
+        } else {
+            classify(incoming)
+        }
     }
 
     private fun classify(incoming: List<Account>): List<Row> {
@@ -48,7 +50,7 @@ class ImportPreview(
 
     fun merge(current: List<Account>, conflicts: Set<String>): List<Account> {
         if (original !== current) throw TransferFailure(Reason.ACCOUNTS_CHANGED)
-        val added = rows.filter { it.match == Match.NEW || it.match == Match.CONFLICT && it.account.id in conflicts }
+        val added = rows.filter { it.match == Match.NEW || (it.match == Match.CONFLICT && it.account.id in conflicts) }
         if (added.isEmpty()) throw TransferFailure(Reason.NO_ACCOUNTS_SELECTED)
         return current + added.map { it.account }
     }

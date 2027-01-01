@@ -37,12 +37,12 @@ import top.yukonga.authix.ui.security.SecurityScreen
 import top.yukonga.authix.ui.security.SystemGate
 import top.yukonga.authix.ui.security.UnlockCurtain
 import top.yukonga.authix.ui.security.UnlockScreen
-import top.yukonga.authix.vault.Protection
 import top.yukonga.authix.ui.transfer.AccountExportScreen
 import top.yukonga.authix.ui.transfer.BackupScreen
 import top.yukonga.authix.ui.transfer.CameraScreen
 import top.yukonga.authix.ui.transfer.ExportQrScreen
 import top.yukonga.authix.ui.transfer.ImportScreen
+import top.yukonga.authix.vault.Protection
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
@@ -60,8 +60,7 @@ internal val LocalPageBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null
 internal val LocalScreenshotProtectionSupported = staticCompositionLocalOf { true }
 
 // A wide single-pane host still touches the screen edges. A pane inside it does not.
-internal fun usesScreenCorners(inMultiWindow: Boolean, window: IntSize, host: IntSize) =
-    !inMultiWindow && host == window
+internal fun usesScreenCorners(inMultiWindow: Boolean, window: IntSize, host: IntSize) = !inMultiWindow && host == window
 
 @Composable
 fun AuthixTheme(
@@ -140,7 +139,9 @@ fun AuthixContent(
         val safeBehindSystemOverlay = when (page) {
             Page.HOME, Page.ICON_PACKS, Page.BACKUP_START, Page.EXPORT_START,
             Page.LOADING, Page.LOCKED, Page.CREATE, Page.LOCK_SETUP,
-            Page.REMOVE_LOCK, Page.BACKUP_AUTH, Page.EXPORT_AUTH, Page.QR_AUTH -> true
+            Page.REMOVE_LOCK, Page.BACKUP_AUTH, Page.EXPORT_AUTH, Page.QR_AUTH,
+            -> true
+
             else -> false
         }
         if (!interactive && !safeBehindSystemOverlay) {
@@ -242,17 +243,29 @@ private fun Destination(page: Page, state: AuthixState, device: DeviceUnlock, tr
     // Both entries can be composed during predictive back. Use the entry's identity, not the stack top.
     when (page) {
         Page.LOADING, Page.CREATE, Page.LOCKED -> UnlockScreen(page, state, device, transfers)
+
         Page.RESTORE_SETUP, Page.LOCK_SETUP -> ProtectionScreen(page, state, device)
+
         Page.RESTORE, Page.BACKUP_START, Page.BACKUP_AUTH,
-        Page.BACKUP_PASSWORD, Page.BACKUP_DONE -> BackupScreen(page, state, device, transfers)
+        Page.BACKUP_PASSWORD, Page.BACKUP_DONE,
+        -> BackupScreen(page, state, device, transfers)
+
         Page.EXPORT_START, Page.EXPORT_AUTH, Page.EXPORT_DONE -> AccountExportScreen(page, state, device, transfers)
+
         Page.HOME -> HomePager(state, device, transfers)
+
         Page.CAMERA -> if (state.page == page) CameraScreen(state, transfers)
+
         Page.IMPORT -> ImportScreen(state)
+
         Page.QR_AUTH, Page.QR -> ExportQrScreen(page, state, device, transfers)
+
         Page.EDIT -> AccountEditor(state)
+
         Page.REORDER -> ReorderScreen(state)
+
         Page.ICON_PACKS -> IconPacksScreen(state, transfers)
+
         Page.ENABLE, Page.PASSWORD, Page.REMOVE_LOCK -> SecurityScreen(page, state, device)
     }
 }

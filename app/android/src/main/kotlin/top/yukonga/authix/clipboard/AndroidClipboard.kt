@@ -47,5 +47,7 @@ class AndroidClipboard(private val context: Context, private val scope: Coroutin
         token = null
     }
 
-    private companion object { const val OWNER = "top.yukonga.authix.copy" }
+    private companion object {
+        const val OWNER = "top.yukonga.authix.copy"
+    }
 }

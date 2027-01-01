@@ -25,24 +25,28 @@ internal object JsonAccounts {
         return buildJsonObject {
             put("encrypted", false)
             putJsonArray("folders") {
-                for ((name, id) in folders) addJsonObject {
-                    put("id", id)
-                    put("name", name)
+                for ((name, id) in folders) {
+                    addJsonObject {
+                        put("id", id)
+                        put("name", name)
+                    }
                 }
             }
             putJsonArray("items") {
-                for (account in accounts) addJsonObject {
-                    put("id", Uuid.random().toString())
-                    put("folderId", folders[account.group])
-                    put("organizationId", JsonNull)
-                    put("collectionIds", JsonNull)
-                    put("notes", JsonNull)
-                    put("type", 1)
-                    put("name", exportTitle(account))
-                    put("favorite", false)
-                    putJsonObject("login") {
-                        put("username", account.otp.name)
-                        put("totp", portableUri(account))
+                for (account in accounts) {
+                    addJsonObject {
+                        put("id", Uuid.random().toString())
+                        put("folderId", folders[account.group])
+                        put("organizationId", JsonNull)
+                        put("collectionIds", JsonNull)
+                        put("notes", JsonNull)
+                        put("type", 1)
+                        put("name", exportTitle(account))
+                        put("favorite", false)
+                        putJsonObject("login") {
+                            put("username", account.otp.name)
+                            put("totp", portableUri(account))
+                        }
                     }
                 }
             }
@@ -76,9 +80,11 @@ private class JsonImport(private val rows: FileRows) {
         if (root !is JsonObject) invalidFile()
         checkEncryption(root)
         var container: String? = null
-        for (key in root.keys) if (key in containers) {
-            if (container != null) invalidFile()
-            container = key
+        for (key in root.keys) {
+            if (key in containers) {
+                if (container != null) invalidFile()
+                container = key
+            }
         }
         if (container == null) {
             if (root.keys.none { it == "login" || it == "info" || fieldKey(it).isNotEmpty() }) invalidFile()
@@ -93,19 +99,25 @@ private class JsonImport(private val rows: FileRows) {
         val items = source as? JsonArray ?: invalidFile()
         when {
             container == "accounts" && items.any { it is JsonObject && "vaults" in it } -> onePassword(items)
-            container == "items" && ("encrypted" in root || "folders" in root || "collections" in root ||
-                items.any { it is JsonObject && "login" in it }) -> {
+
+            container == "items" && (
+                "encrypted" in root || "folders" in root || "collections" in root ||
+                    items.any { it is JsonObject && "login" in it }
+                ) -> {
                 val folders = names(root["folders"])
                 val collections = names(root["collections"])
                 records(items) { bitwarden(it.record(), folders, collections) }
             }
+
             container == "Authenticators" -> stratum(root, items)
+
             container == "services" -> {
                 val groups = names(root["groups"])
                 records(items) {
                     if (it is JsonObject && it["otp"] is JsonObject) twoFas(it, groups) else generic(it, groups)
                 }
             }
+
             else -> {
                 val groups = if (container == "accounts") names(root["folders"]) else names(root["groups"], "uuid")
                 records(items) { generic(it, groups) }
@@ -119,9 +131,11 @@ private class JsonImport(private val rows: FileRows) {
             (root["db"] as? JsonPrimitive)?.isString == true ||
             header?.get("slots").present() || header?.get("params").present() ||
             !root["servicesEncrypted"].text().isNullOrBlank() ||
-            "services" in root && !root["reference"].text().isNullOrBlank() ||
-            "kdfParams" in root && "encryptedData" in root
-        ) throw TransferFailure(TransferFailure.Reason.ACCOUNT_FILE_ENCRYPTED)
+            ("services" in root && !root["reference"].text().isNullOrBlank()) ||
+            ("kdfParams" in root && "encryptedData" in root)
+        ) {
+            throw TransferFailure(TransferFailure.Reason.ACCOUNT_FILE_ENCRYPTED)
+        }
     }
 
     private inline fun records(items: List<JsonElement>, consume: (JsonElement) -> Unit) {
@@ -223,8 +237,10 @@ private class JsonImport(private val rows: FileRows) {
                 put("digits", item["Digits"].text(number = true).orEmpty())
                 put("period", item["Period"].text(number = true).orEmpty())
                 put("counter", item["Counter"].text(number = true).counter())
-                for ((key, value) in item) if (fieldKey(key) == "encoding") {
-                    if (put("encoding", value.text().orEmpty()) != null) throw InvalidField(Reason.CONFLICT)
+                for ((key, value) in item) {
+                    if (fieldKey(key) == "encoding") {
+                        if (put("encoding", value.text().orEmpty()) != null) throw InvalidField(Reason.CONFLICT)
+                    }
                 }
             }
         }
@@ -270,7 +286,10 @@ private class JsonImport(private val rows: FileRows) {
     }
 
     private inline fun add(
-        issuer: String?, name: String?, secret: String?, group: String?,
+        issuer: String?,
+        name: String?,
+        secret: String?,
+        group: String?,
         options: MutableMap<String, String>.() -> Unit = {},
     ) {
         val fields = mutableMapOf<String, String>()
@@ -320,7 +339,9 @@ private fun JsonElement?.text(number: Boolean = false): String? {
         val c = text[i++]
         if (c.isHighSurrogate()) {
             if (i == text.length || !text[i++].isLowSurrogate()) throw InvalidField()
-        } else if (c.isLowSurrogate()) throw InvalidField()
+        } else if (c.isLowSurrogate()) {
+            throw InvalidField()
+        }
     }
     return text
 }

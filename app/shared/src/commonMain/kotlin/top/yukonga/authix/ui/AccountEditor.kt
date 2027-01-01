@@ -1,9 +1,18 @@
 package top.yukonga.authix.ui
 
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.font.FontWeight
@@ -17,8 +26,36 @@ import top.yukonga.authix.crypto.Algorithm
 import top.yukonga.authix.otp.Base32
 import top.yukonga.authix.otp.InputFailure
 import top.yukonga.authix.otp.InputFailure.Reason
-import top.yukonga.authix.resources.*
-import top.yukonga.miuix.kmp.basic.*
+import top.yukonga.authix.resources.Res
+import top.yukonga.authix.resources.account_algorithm
+import top.yukonga.authix.resources.account_code_length
+import top.yukonga.authix.resources.account_code_settings
+import top.yukonga.authix.resources.account_delete
+import top.yukonga.authix.resources.account_delete_confirm
+import top.yukonga.authix.resources.account_delete_title
+import top.yukonga.authix.resources.account_delete_warning
+import top.yukonga.authix.resources.account_digits
+import top.yukonga.authix.resources.account_group
+import top.yukonga.authix.resources.account_info
+import top.yukonga.authix.resources.account_keep_key_placeholder
+import top.yukonga.authix.resources.account_key
+import top.yukonga.authix.resources.account_key_hint
+import top.yukonga.authix.resources.account_key_placeholder
+import top.yukonga.authix.resources.account_manage
+import top.yukonga.authix.resources.account_manual_title
+import top.yukonga.authix.resources.account_name
+import top.yukonga.authix.resources.account_new_key
+import top.yukonga.authix.resources.account_optional
+import top.yukonga.authix.resources.account_period
+import top.yukonga.authix.resources.account_required
+import top.yukonga.authix.resources.account_service
+import top.yukonga.authix.resources.account_service_and_name
+import top.yukonga.authix.resources.account_transfer_qr
+import top.yukonga.authix.resources.cancel
+import top.yukonga.authix.resources.save
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.glass.GlassCard
 import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.glass.GlassDialogButton
@@ -37,8 +74,16 @@ internal class AccountDraft(val original: Account?, val revealSecret: Boolean = 
     var algorithm by mutableStateOf(otp?.algorithm ?: Algorithm.SHA1)
     var digits by mutableIntStateOf(otp?.digits ?: 6)
 
-    fun account() = Account.manual(original, issuer.text.toString(), name.text.toString(), secret.text.toString(),
-        group.text.toString(), algorithm, digits, period.text.toString())
+    fun account() = Account.manual(
+        original,
+        issuer.text.toString(),
+        name.text.toString(),
+        secret.text.toString(),
+        group.text.toString(),
+        algorithm,
+        digits,
+        period.text.toString(),
+    )
 
     fun clear() {
         secret.clearText()
@@ -100,7 +145,7 @@ internal fun AccountEditor(state: AuthixState) {
 
     fun errorFor(field: TextFieldState): StringResource? = issue?.takeIf { it.field == field }?.message
 
-    Form(stringResource(title), state::back, delete.background()) {
+    Form(stringResource(title), modifier = delete.background(), onBack = state::back) {
         PreferenceGroup(stringResource(Res.string.account_info)) {
             EditRow(
                 title = stringResource(Res.string.account_service),
@@ -188,13 +233,20 @@ internal fun AccountEditor(state: AuthixState) {
         }
         if (hasOriginal) {
             TextButton(stringResource(Res.string.account_transfer_qr), { if (enabled) state.go(Page.QR_AUTH) }, Modifier.fillMaxWidth(), enabled = enabled)
-            TextButton(stringResource(Res.string.account_delete), { if (enabled) delete.open() }, Modifier.fillMaxWidth().focusRequester(delete.trigger), enabled = enabled,
-                colors = ButtonDefaults.textButtonColors(textColor = MiuixTheme.colorScheme.error))
+            TextButton(
+                stringResource(Res.string.account_delete),
+                { if (enabled) delete.open() },
+                Modifier.fillMaxWidth().focusRequester(delete.trigger),
+                enabled = enabled,
+                colors = ButtonDefaults.textButtonColors(textColor = MiuixTheme.colorScheme.error),
+            )
         }
     }
     if (original != null) {
         GlassDialog(
-            show = delete.visible, title = stringResource(Res.string.account_delete_title), backdrop = backdrop,
+            show = delete.visible,
+            title = stringResource(Res.string.account_delete_title),
+            backdrop = backdrop,
             onDismissRequest = delete::dismiss,
             onDismissFinished = { delete.finishExit(returnFocus = state.page == Page.EDIT) },
             summary = stringResource(Res.string.account_delete_warning),

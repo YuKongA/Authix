@@ -26,12 +26,12 @@ import platform.posix.pthread_mutex_init
 import platform.posix.pthread_mutex_lock
 import platform.posix.pthread_mutex_t
 import platform.posix.pthread_mutex_unlock
-import platform.posix.read as posixRead
 import platform.posix.rename
 import platform.posix.stat
 import platform.posix.unlink
-import platform.posix.write as posixWrite
 import top.yukonga.authix.vault.VaultFile
+import platform.posix.read as posixRead
+import platform.posix.write as posixWrite
 
 /** Atomic owner-only vault snapshot file for POSIX native targets (Linux, iOS, macOS). */
 class PosixVaultFile(private val directory: String) : VaultFile {

@@ -48,7 +48,9 @@ internal object JsonDocument {
                         else -> if (c < ' ') invalidFile()
                     }
                 }
+
                 ':' -> members++
+
                 '{', '[', ',' -> if (++nodes > MAX_NODES) invalidFile()
             }
         }
@@ -57,12 +59,16 @@ internal object JsonDocument {
 
     private fun validate(value: JsonElement): Int = when (value) {
         is JsonObject -> value.size + value.values.sumOf(::validate)
+
         is JsonArray -> value.sumOf(::validate)
+
         is JsonPrimitive -> {
             // JsonPrimitive preserves arbitrary unquoted literals, even in strict mode.
             if (!value.isString && value !== JsonNull && value.content != "true" && value.content != "false" &&
                 !number.matches(value.content)
-            ) invalidFile()
+            ) {
+                invalidFile()
+            }
             0
         }
     }

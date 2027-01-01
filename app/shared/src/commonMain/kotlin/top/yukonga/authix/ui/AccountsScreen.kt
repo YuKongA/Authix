@@ -11,7 +11,27 @@ import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.add
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -20,8 +40,22 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -34,7 +68,6 @@ import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isSecondaryPressed
@@ -66,15 +99,67 @@ import top.yukonga.authix.accounts.Account
 import top.yukonga.authix.otp.Otp
 import top.yukonga.authix.otp.codeAt
 import top.yukonga.authix.otp.remainingSeconds
-import top.yukonga.authix.resources.*
+import top.yukonga.authix.resources.Res
+import top.yukonga.authix.resources.account_add
+import top.yukonga.authix.resources.account_all
+import top.yukonga.authix.resources.account_cancel_transfer
+import top.yukonga.authix.resources.account_choose_image
+import top.yukonga.authix.resources.account_copy
+import top.yukonga.authix.resources.account_days_left
+import top.yukonga.authix.resources.account_empty
+import top.yukonga.authix.resources.account_empty_hint
+import top.yukonga.authix.resources.account_file_import
+import top.yukonga.authix.resources.account_hours_left
+import top.yukonga.authix.resources.account_manage
+import top.yukonga.authix.resources.account_manual
+import top.yukonga.authix.resources.account_migration_hint
+import top.yukonga.authix.resources.account_migration_progress
+import top.yukonga.authix.resources.account_minutes_left
+import top.yukonga.authix.resources.account_no_matches
+import top.yukonga.authix.resources.account_reorder
+import top.yukonga.authix.resources.account_scan_image
+import top.yukonga.authix.resources.account_search
+import top.yukonga.authix.resources.account_search_all
+import top.yukonga.authix.resources.account_search_group_hint
+import top.yukonga.authix.resources.account_search_hint
+import top.yukonga.authix.resources.account_search_retry
+import top.yukonga.authix.resources.account_seconds_left
+import top.yukonga.authix.resources.account_title
+import top.yukonga.authix.resources.group_name
+import top.yukonga.authix.resources.import_backup
+import top.yukonga.authix.resources.next_code_description
+import top.yukonga.authix.resources.scan_qr
 import top.yukonga.authix.transfer.TransferHost
 import top.yukonga.authix.ui.transfer.ResumeFile
-import top.yukonga.miuix.kmp.basic.*
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
-import top.yukonga.miuix.kmp.glass.*
-import top.yukonga.miuix.kmp.material.GlassShadows
+import top.yukonga.miuix.kmp.glass.GlassBottomSheet
+import top.yukonga.miuix.kmp.glass.GlassCard
+import top.yukonga.miuix.kmp.glass.GlassFloatingActionButton
+import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
+import top.yukonga.miuix.kmp.glass.GlassNavigationRailDefaults
+import top.yukonga.miuix.kmp.glass.GlassScrollableTabRow
+import top.yukonga.miuix.kmp.glass.GlassSearchOverlay
+import top.yukonga.miuix.kmp.glass.GlassSearchOverlayDefaults
+import top.yukonga.miuix.kmp.glass.glassSearchBarTransition
+import top.yukonga.miuix.kmp.glass.rememberGlassSearchBarAlpha
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.*
+import top.yukonga.miuix.kmp.icon.symbol.Add
+import top.yukonga.miuix.kmp.icon.symbol.Backup
+import top.yukonga.miuix.kmp.icon.symbol.Edit
+import top.yukonga.miuix.kmp.icon.symbol.Image
+import top.yukonga.miuix.kmp.icon.symbol.Import
+import top.yukonga.miuix.kmp.icon.symbol.Key
+import top.yukonga.miuix.kmp.icon.symbol.Scan
+import top.yukonga.miuix.kmp.icon.symbol.Search
+import top.yukonga.miuix.kmp.icon.symbol.Sort
+import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.symbol.Symbol
 import top.yukonga.miuix.kmp.symbol.VariableSymbol
@@ -82,6 +167,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollHorizontal
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import kotlin.time.Clock
+import androidx.compose.ui.graphics.lerp as lerpColor
 
 @Composable
 internal fun AccountsScreen(state: AuthixState, transfers: TransferHost, add: ModalFocus, search: ModalFocus) {
@@ -120,12 +206,19 @@ internal fun AccountsScreen(state: AuthixState, transfers: TransferHost, add: Mo
             barModifier = Modifier.glassSearchBarTransition(searching, blur) { 1f },
             actions = {
                 if (accounts.isNotEmpty()) {
-                    BarAction(MiuixIcons.Symbol.Search, stringResource(Res.string.account_search), Modifier.focusRequester(search.trigger)) {
-                        if (state.onAccounts) search.open()
-                    }
+                    BarAction(
+                        MiuixIcons.Symbol.Search,
+                        stringResource(Res.string.account_search),
+                        onClick = { if (state.onAccounts) search.open() },
+                        modifier = Modifier.focusRequester(search.trigger),
+                    )
                 }
-                if (accounts.size > 1) BarAction(MiuixIcons.Symbol.Sort, stringResource(Res.string.account_reorder)) {
-                    if (state.onAccounts) state.go(Page.REORDER)
+                if (accounts.size > 1) {
+                    BarAction(
+                        MiuixIcons.Symbol.Sort,
+                        stringResource(Res.string.account_reorder),
+                        onClick = { if (state.onAccounts) state.go(Page.REORDER) },
+                    )
                 }
             },
             tabs = { bars ->
@@ -140,7 +233,9 @@ internal fun AccountsScreen(state: AuthixState, transfers: TransferHost, add: Mo
                             add(all)
                             for (name in groups) add(stringResource(Res.string.group_name, name))
                         }
-                    } else remember(groups, all) { listOf(all) + groups }
+                    } else {
+                        remember(groups, all) { listOf(all) + groups }
+                    }
                     // GlassScrollableTabRow owns its horizontalScroll and draws shadows outside its layout box;
                     // expand the clip bounds of overScrollHorizontal vertically so tab shadows are not clipped.
                     CompositionLocalProvider(LocalOverscrollFactory provides null) {
@@ -161,8 +256,13 @@ internal fun AccountsScreen(state: AuthixState, transfers: TransferHost, add: Mo
                                 .padding(vertical = shadowPadding),
                         ) {
                             GlassScrollableTabRow(
-                                tabs = labels, selectedIndex = selected, backdrop = bars,
-                                onSelect = { state.selectGroup(groups.getOrNull(it - 1)); list.requestScrollToItem(0) },
+                                tabs = labels,
+                                selectedIndex = selected,
+                                backdrop = bars,
+                                onSelect = {
+                                    state.selectGroup(groups.getOrNull(it - 1))
+                                    list.requestScrollToItem(0)
+                                },
                                 modifier = Modifier.fillMaxWidth(),
                                 contentPadding = PaddingValues(horizontal = 16.dp),
                                 surfaceAlpha = if (tabsFloating) 1f else 0f,
@@ -174,9 +274,12 @@ internal fun AccountsScreen(state: AuthixState, transfers: TransferHost, add: Mo
             },
             floating = { bars ->
                 if (hasRail) {
-                    AddAccountButton(add, bars, Modifier.windowInsetsPadding(horizontal).padding(end = 8.dp, bottom = 12.dp)) {
-                        if (interactive && state.onAccounts && !state.busy) add.open()
-                    }
+                    AddAccountButton(
+                        add,
+                        bars,
+                        onClick = { if (interactive && state.onAccounts && !state.busy) add.open() },
+                        modifier = Modifier.windowInsetsPadding(horizontal).padding(end = 8.dp, bottom = 12.dp),
+                    )
                 }
             },
         ) { padding ->
@@ -185,8 +288,13 @@ internal fun AccountsScreen(state: AuthixState, transfers: TransferHost, add: Mo
                     AuthixMark(size = 88.dp)
                 }
             } else {
-                CodeList(filtered, state, list, padding, Modifier.pageScroll(scroll),
+                CodeList(
+                    filtered,
+                    state,
+                    list,
+                    padding,
                     active = interactive && !searching && state.onAccounts,
+                    modifier = Modifier.pageScroll(scroll),
                     extraTop = if (groups.isNotEmpty()) 0.dp else 12.dp,
                     header = {
                         AnimatedNoticeVisibility(visible = state.fileWaiting, label = "AccountsResumeFile") {
@@ -199,7 +307,8 @@ internal fun AccountsScreen(state: AuthixState, transfers: TransferHost, add: Mo
                             message = if (state.onAccounts) state.error else null,
                             modifier = Modifier.padding(bottom = 12.dp),
                         ) { state.error = null }
-                    })
+                    },
+                )
             }
         }
         if (interactive) {
@@ -253,20 +362,31 @@ internal fun AccountsScreen(state: AuthixState, transfers: TransferHost, add: Mo
                         }
                     }
                     Box(Modifier.fillMaxSize().windowInsetsPadding(pageHorizontal), Alignment.TopCenter) {
-                        CodeList(matches, state, results, padding,
+                        CodeList(
+                            matches,
+                            state,
+                            results,
+                            padding,
                             modifier = Modifier.overScrollVertical(onOffsetChanged = { resultBounce.floatValue = it }),
                             active = searching && state.onAccounts,
                             extraTop = searchResultExtraTop,
                         ) {
                             if (term.isNotEmpty()) {
-                                Text(stringResource(Res.string.account_no_matches), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                                    style = MiuixTheme.textStyles.subtitle, fontWeight = FontWeight.Medium)
-                                if (group == null) Hint(stringResource(Res.string.account_search_retry))
-                                else TextButton(stringResource(Res.string.account_search_all), {
-                                    state.selectGroup(null)
-                                    list.requestScrollToItem(0)
-                                    results.requestScrollToItem(0)
-                                })
+                                Text(
+                                    stringResource(Res.string.account_no_matches),
+                                    Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                                    style = MiuixTheme.textStyles.subtitle,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                                if (group == null) {
+                                    Hint(stringResource(Res.string.account_search_retry))
+                                } else {
+                                    TextButton(stringResource(Res.string.account_search_all), {
+                                        state.selectGroup(null)
+                                        list.requestScrollToItem(0)
+                                        results.requestScrollToItem(0)
+                                    })
+                                }
                             }
                         }
                     }
@@ -296,7 +416,7 @@ internal fun AddAccountBarAction(focus: ModalFocus, backdrop: LayerBackdrop?, on
 }
 
 @Composable
-internal fun AddAccountButton(focus: ModalFocus, backdrop: LayerBackdrop?, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun AddAccountButton(focus: ModalFocus, backdrop: LayerBackdrop?, onClick: () -> Unit, modifier: Modifier = Modifier) {
     var focused by remember { mutableStateOf(false) }
     val showFocusRing = focused && LocalInputModeManager.current.inputMode == InputMode.Keyboard
     GlassFloatingActionButton(
@@ -321,7 +441,10 @@ private fun AddAccountSheet(focus: ModalFocus, state: AuthixState, host: Transfe
     val bounce = remember { mutableFloatStateOf(0f) }
     LaunchedEffect(focus.visible) { if (focus.visible) scroll.scrollTo(0) }
     GlassBottomSheet(
-        show = focus.visible, title = stringResource(Res.string.account_add), backdrop = scene, progressiveBlur = scene != null,
+        show = focus.visible,
+        title = stringResource(Res.string.account_add),
+        backdrop = scene,
+        progressiveBlur = scene != null,
         scrollOffset = { scroll.value - bounce.floatValue },
         onDismissRequest = focus::dismiss,
         onDismissFinished = { focus.finishExit(returnFocus = state.onAccounts) },
@@ -330,22 +453,41 @@ private fun AddAccountSheet(focus: ModalFocus, state: AuthixState, host: Transfe
         focus.Panel(Modifier.windowInsetsPadding(bottom), scroll, onOffsetChanged = { bounce.floatValue = it }) {
             GlassCard(Modifier.fillMaxWidth().padding(padding).padding(bottom = 12.dp)) {
                 if (host.supportsCamera) {
-                    ArrowPreference(stringResource(Res.string.scan_qr),
-                        modifier = Modifier.focusRequester(focus.first), enabled = focus.visible,
-                        startAction = { SheetIcon(MiuixIcons.Symbol.Scan) }, onClick = { choose(host::requestCamera) })
+                    ArrowPreference(
+                        stringResource(Res.string.scan_qr),
+                        modifier = Modifier.focusRequester(focus.first),
+                        enabled = focus.visible,
+                        startAction = { SheetIcon(MiuixIcons.Symbol.Scan) },
+                        onClick = { choose(host::requestCamera) },
+                    )
                 }
-                ArrowPreference(stringResource(Res.string.account_scan_image),
+                ArrowPreference(
+                    stringResource(Res.string.account_scan_image),
                     modifier = if (!host.supportsCamera) Modifier.focusRequester(focus.first) else Modifier,
                     enabled = focus.visible,
-                    startAction = { SheetIcon(MiuixIcons.Symbol.Image, size = 22.dp, weight = 360f) }, onClick = { choose(host::chooseImage) })
-                ArrowPreference(stringResource(Res.string.account_manual), enabled = focus.visible,
+                    startAction = { SheetIcon(MiuixIcons.Symbol.Image, size = 22.dp, weight = 360f) },
+                    onClick = { choose(host::chooseImage) },
+                )
+                ArrowPreference(
+                    stringResource(Res.string.account_manual),
+                    enabled = focus.visible,
                     modifier = if (state.progress != null) Modifier.focusRequester(focus.last) else Modifier,
-                    startAction = { SheetIcon(MiuixIcons.Symbol.Edit) }, onClick = { choose { state.edit(null) } })
-                ArrowPreference(stringResource(Res.string.import_backup), enabled = focus.visible && state.progress == null,
-                    startAction = { SheetIcon(MiuixIcons.Symbol.Backup) }, onClick = { choose(host::openBackup) })
-                ArrowPreference(stringResource(Res.string.account_file_import), enabled = focus.visible && state.progress == null,
+                    startAction = { SheetIcon(MiuixIcons.Symbol.Edit) },
+                    onClick = { choose { state.edit(null) } },
+                )
+                ArrowPreference(
+                    stringResource(Res.string.import_backup),
+                    enabled = focus.visible && state.progress == null,
+                    startAction = { SheetIcon(MiuixIcons.Symbol.Backup) },
+                    onClick = { choose(host::openBackup) },
+                )
+                ArrowPreference(
+                    stringResource(Res.string.account_file_import),
+                    enabled = focus.visible && state.progress == null,
                     modifier = if (state.progress == null) Modifier.focusRequester(focus.last) else Modifier,
-                    startAction = { SheetIcon(MiuixIcons.Symbol.Import) }, onClick = { choose(host::openAccounts) })
+                    startAction = { SheetIcon(MiuixIcons.Symbol.Import) },
+                    onClick = { choose(host::openAccounts) },
+                )
             }
         }
     }
@@ -400,8 +542,8 @@ private fun CodeList(
     state: AuthixState,
     list: LazyGridState,
     padding: PaddingValues,
-    modifier: Modifier = Modifier,
     active: Boolean,
+    modifier: Modifier = Modifier,
     extraTop: Dp = 12.dp,
     header: (@Composable () -> Unit)? = null,
     emptyContent: @Composable () -> Unit = {
@@ -432,7 +574,7 @@ private fun CodeList(
             override fun calculateBottomPadding() = padding.calculateBottomPadding() + listBottomPadding
         }
     }
-    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         val twoColumns = maxWidth >= 720.dp
         val columns = if (twoColumns) 2 else 1
         val maxContentWidth = if (twoColumns) 1040.dp else 720.dp
@@ -440,7 +582,7 @@ private fun CodeList(
             .coerceAtLeast(240.dp)
         LazyVerticalGrid(
             columns = GridCells.Fixed(columns),
-            modifier = modifier.widthIn(max = maxContentWidth).fillMaxSize().consumeWindowInsets(padding),
+            modifier = Modifier.widthIn(max = maxContentWidth).fillMaxSize().consumeWindowInsets(padding),
             state = list,
             overscrollEffect = null,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -452,12 +594,14 @@ private fun CodeList(
                     Column(Modifier.fillMaxWidth()) { header() }
                 }
             }
-            if (accounts.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-                Column(
-                    Modifier.fillMaxWidth().heightIn(min = emptyMinHeight),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
-                ) { emptyContent() }
+            if (accounts.isEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Column(
+                        Modifier.fillMaxWidth().heightIn(min = emptyMinHeight),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
+                    ) { emptyContent() }
+                }
             }
             items(accounts, key = { it.id }) { account ->
                 val otp = account.otp
@@ -504,15 +648,17 @@ private fun CodeList(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            if (otp.issuer.isNotEmpty()) Text(
-                                otp.name,
-                                style = MiuixTheme.textStyles.footnote1,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            if (otp.issuer.isNotEmpty()) {
+                                Text(
+                                    otp.name,
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
-                        CodeBadge(otp, tick, active, showNext = state.showNextCode)
+                        CodeBadge(otp, { tick.value }, active, showNext = state.showNextCode)
                     }
                 }
             }
@@ -521,8 +667,8 @@ private fun CodeList(
 }
 
 @Composable
-private fun CodeBadge(otp: Otp, tick: State<Long>, active: Boolean, showNext: Boolean) {
-    val now = tick.value
+private fun CodeBadge(otp: Otp, nowProvider: () -> Long, active: Boolean, showNext: Boolean) {
+    val now = nowProvider()
     val window = now / 1000 / otp.period
     val left = otp.remainingSeconds(now)
     val wantPreview = showNext && left <= 10
@@ -697,11 +843,13 @@ private fun CodeBadge(otp: Otp, tick: State<Long>, active: Boolean, showNext: Bo
                     val nextDescription = stringResource(Res.string.next_code_description, nextCode)
                     Text(
                         nextCode,
-                        modifier = (if (previewVisible) {
-                            Modifier.semantics { contentDescription = nextDescription }
-                        } else {
-                            Modifier.clearAndSetSemantics { }
-                        }).graphicsLayer {
+                        modifier = (
+                            if (previewVisible) {
+                                Modifier.semantics { contentDescription = nextDescription }
+                            } else {
+                                Modifier.clearAndSetSemantics { }
+                            }
+                            ).graphicsLayer {
                             val p = preview.value
                             val scale = lerp(nextScale * 0.9f, nextScale, p)
                             transformOrigin = rightCenter
@@ -721,9 +869,12 @@ private fun CodeBadge(otp: Otp, tick: State<Long>, active: Boolean, showNext: Bo
             }
             if (!compact) Text(remaining, color = color, style = timerStyle, maxLines = 1)
         }
-        Box(Modifier.size(26.dp).clearAndSetSemantics {
-            if (compact) contentDescription = remaining
-        }, Alignment.Center) {
+        Box(
+            Modifier.size(26.dp).clearAndSetSemantics {
+                if (compact) contentDescription = remaining
+            },
+            Alignment.Center,
+        ) {
             Canvas(Modifier.size(24.dp)) {
                 val stroke = Stroke(2.2.dp.toPx(), cap = StrokeCap.Round)
                 drawCircle(color.copy(alpha = .14f), style = stroke)

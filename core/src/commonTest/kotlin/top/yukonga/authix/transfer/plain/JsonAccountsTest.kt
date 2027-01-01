@@ -75,7 +75,8 @@ class JsonAccountsTest {
     }
 
     @Test fun readsAndroidIosAndPasswordManagerLoginsWithoutMiningVaultSecrets() = runTest {
-        val result = decode("""
+        val result = decode(
+            """
             {"encrypted":false,"folders":[{"id":"f","name":"Work"}],"collections":[{"id":"c","name":"Team"}],"items":[
                 {"type":1,"favorite":false,"name":"Mail","login":{"totp":"otpauth://totp/Mail%3Aa%26amp%3Bb?secret=MY&issuer=Mail"}},
                 {"type":1,"name":"Display title","login":{"username":"backup","totp":"otpauth://totp/Site:user?issuer=Site&secret=MZXW6&digits=8&period=45&algorithm=SHA256"}},
@@ -87,7 +88,8 @@ class JsonAccountsTest {
                 {"type":1,"name":"Invalid","login":{"username":"bad","totp":"private-invalid!","password":"private-password"}},
                 {"type":1,"login":{"totp":"steam://ABC"}}
             ]}
-        """)
+        """,
+        )
         assertEquals(listOf("a&b", "user", "dev", "Title only", "fallback"), result.accounts.map { it.otp.name })
         assertEquals(listOf("Mail", "Site", "Code", "", "No label"), result.accounts.map { it.otp.issuer })
         assertEquals(listOf("", "", "Work", "Team", ""), result.accounts.map { it.group })
@@ -102,7 +104,8 @@ class JsonAccountsTest {
     }
 
     @Test fun reads1puxAcrossVaultsOnlyFromDesignatedFieldsAndRetainsEveryToken() = runTest {
-        val result = decode("""
+        val result = decode(
+            """
             {"accounts":[{"attrs":{"name":"private-owner"},"vaults":[
                 {"attrs":{"name":"Personal"},"items":[
                     {"overview":{"title":"Archive"},"details":{"notesPlain":"otpauth://totp/never?secret=MY","sections":[
@@ -118,7 +121,8 @@ class JsonAccountsTest {
                     {"overview":{"title":"Other"},"details":{"sections":[{"fields":[{"value":{"totp":"MY"}}]}]}}
                 ]}
             ]}]}
-        """)
+        """,
+        )
         assertEquals(listOf("alice", "bob", "Other"), result.accounts.map { it.otp.name })
         assertEquals(listOf("Site", "App", ""), result.accounts.map { it.otp.issuer })
         assertEquals(listOf("Personal", "Personal", "Team"), result.accounts.map { it.group })
@@ -127,7 +131,8 @@ class JsonAccountsTest {
     }
 
     @Test fun readsAegisInfoAndResolvesNamedGroupsWithoutImportingNotesOrHotp() = runTest {
-        val result = decode("""
+        val result = decode(
+            """
             {"version":1,"header":{"slots":null,"params":null},"db":{"version":3,
                 "groups":[{"uuid":"g","name":"Work"}],"entries":[
                     {"type":"totp","name":"alex","issuer":"Office","groups":["gone","g"],"note":"private",
@@ -136,7 +141,8 @@ class JsonAccountsTest {
                     {"type":"totp","name":"old","group":"Legacy","info":{"secret":"MY"}},
                     {"type":"totp","name":"missing","note":"otpauth://totp/never?secret=MY","info":{}}
                 ]}}
-        """)
+        """,
+        )
         assertEquals(listOf("alex", "old"), result.accounts.map { it.otp.name })
         assertEquals(listOf("Work", "Legacy"), result.accounts.map { it.group })
         val first = result.accounts.first().otp
@@ -148,7 +154,8 @@ class JsonAccountsTest {
     }
 
     @Test fun reads2fasOtpMetadataWithoutTreatingServiceBrandOrZeroCounterAsHotp() = runTest {
-        val result = decode("""
+        val result = decode(
+            """
             {"schemaVersion":4,"servicesEncrypted":null,"groups":[{"id":"g","name":"Work"}],"services":[
                 {"name":"Custom","type":"Brand","secret":"MY","groupId":"g","otp":{"account":"first","label":"unused",
                     "issuer":"Service","tokenType":"TOTP","counter":0,"period":45,"digits":8,"algorithm":"SHA256"}},
@@ -156,7 +163,8 @@ class JsonAccountsTest {
                 {"name":"Other","secret":"MY","otp":{"tokenType":"HOTP","counter":0}},
                 {"name":"Unsupported","secret":"MY","otp":{"algorithm":"SHA224"}}
             ]}
-        """)
+        """,
+        )
         assertEquals(listOf("first", "second"), result.accounts.map { it.otp.name })
         assertEquals(listOf("Service", "Fallback"), result.accounts.map { it.otp.issuer })
         val first = result.accounts.first()
@@ -168,7 +176,8 @@ class JsonAccountsTest {
     }
 
     @Test fun readsStratumAndAuthenticatorProEnumsAndJoinsCategoriesBySecret() = runTest {
-        val result = decode("""
+        val result = decode(
+            """
             {"Authenticators":[
                 {"Type":2,"Issuer":"Office","Username":"first","Secret":"MY","Algorithm":0,"Counter":0,"Digits":6,"Period":30},
                 {"Type":2,"Issuer":"Two","Username":null,"Secret":"MZXW6","Algorithm":1,"Counter":0,"Digits":8,"Period":45},
@@ -176,7 +185,8 @@ class JsonAccountsTest {
                 {"Type":1,"Issuer":"Counter","Secret":"MY","Algorithm":0},
                 {"Type":2,"Issuer":"Unknown","Secret":"MY","Algorithm":9}
             ],"Categories":[{"Id":"a","Name":"Work"}],"AuthenticatorCategories":[{"AuthenticatorSecret":"MY","CategoryId":"a"}]}
-        """)
+        """,
+        )
         assertEquals(listOf("first", "Two", "user"), result.accounts.map { it.otp.name })
         assertEquals(listOf(Algorithm.SHA1, Algorithm.SHA256, Algorithm.SHA512), result.accounts.map { it.otp.algorithm })
         assertEquals("Work", result.accounts.first().group)
@@ -191,10 +201,12 @@ class JsonAccountsTest {
         val raivo = decode("""[{"kind":"TOTP","counter":"0","timer":"45","issuer":"A","account":"alex","secret":"MY","digits":"8","algorithm":"SHA256"}]""")
         assertEquals(45, raivo.accounts.single().otp.period)
         assertEquals("alex", raivo.accounts.single().otp.name)
-        val lastPass = decode("""
+        val lastPass = decode(
+            """
             {"deviceSecret":"private","accounts":[{"issuerName":"B","userName":"beth","timeStep":60,"secret":"MY",
              "folderData":{"folderId":"7"}}],"folders":[{"id":7,"name":"Home"}]}
-        """)
+        """,
+        )
         val account = lastPass.accounts.single()
         assertEquals(60, account.otp.period)
         assertEquals("B", account.otp.issuer)
@@ -209,13 +221,15 @@ class JsonAccountsTest {
         assertEquals(45, nested.period)
         assertEquals(8, nested.digits)
         assertEquals("solo", decode("\"otpauth://totp/solo?secret=MY\"").accounts.single().otp.name)
-        val result = decode("""
+        val result = decode(
+            """
             {"version":1,"accounts":[
                 {"Service":"公司","LABEL":"\u5f20\u4e09","info":{"key":"MZXW6","algo":"SHA512","digits":"8","interval":"60"},"favorite":true},
                 {"username":"second","secret":"MY","algorithm":"","digits":null,"group":null},
                 {"otp":"otpauth://totp/third?secret=MY"},"otpauth://totp/fourth?secret=MY",$valid
             ]}
-        """)
+        """,
+        )
         assertEquals(listOf("张三", "second", "third", "fourth", "first"), result.accounts.map { it.otp.name })
         val first = result.accounts.first().otp
         assertEquals("公司", first.issuer)
@@ -268,9 +282,11 @@ class JsonAccountsTest {
 
     @Test fun rejectsEncryptedExportsBeforeLookingAtAnyDecoyPlaintext() = runTest {
         for (text in listOf(
-            """{"encrypted":true,"items":[$valid]}""", """{"passwordProtected":true,"data":"private"}""",
+            """{"encrypted":true,"items":[$valid]}""",
+            """{"passwordProtected":true,"data":"private"}""",
             """{"version":1,"header":{"slots":[{}],"params":{}},"db":"private"}""",
-            """{"services":[],"servicesEncrypted":"private"}""", """{"services":[],"reference":"private"}""",
+            """{"services":[],"servicesEncrypted":"private"}""",
+            """{"services":[],"reference":"private"}""",
             """{"kdfParams":{},"encryptedData":"private"}""",
         )) {
             val failure = assertFailsWith<TransferFailure> { decode(text) }

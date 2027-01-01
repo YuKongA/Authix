@@ -1,59 +1,69 @@
 @file:Suppress("UnstableApiUsage")
 
-import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
-import top.yukonga.authix.buildlogic.ProjectConfig
-import top.yukonga.authix.buildlogic.applyAuthixSourceSetHierarchy
-
 plugins {
-    id("authix.multiplatform-library")
-    id("authix.android-library")
-    id("authix.compose")
+    alias(libs.plugins.androidKotlinMultiplatformLibrary)
+    alias(libs.plugins.composeCompiler)
+    alias(libs.plugins.composeMultiplatform)
+    alias(libs.plugins.kotlinMultiplatform)
+    id("module.kotlin-jvm-toolchain")
+    id("module.spotless")
 }
 
 kotlin {
     android {
         androidResources.enable = true
+        buildToolsVersion = BuildConfig.BUILD_TOOLS_VERSION
+        compileSdk {
+            version =
+                release(BuildConfig.COMPILE_SDK) {
+                    minorApiLevel = BuildConfig.COMPILE_SDK_MINOR
+                }
+        }
+        minSdk = BuildConfig.MIN_SDK
+        namespace = BuildConfig.APPLICATION_SHARED_ID
         withHostTest {}
     }
 
-    fun iosTargets(config: KotlinNativeTarget.() -> Unit) {
-        iosArm64(config)
-        iosSimulatorArm64(config)
-    }
+    jvm("desktop")
 
-    iosTargets {
-        binaries.framework {
+    listOf(
+        iosArm64(),
+        iosSimulatorArm64(),
+    ).forEach {
+        it.binaries.framework {
             baseName = "shared"
             isStatic = true
-            binaryOption("bundleId", ProjectConfig.PACKAGE_NAME)
+            binaryOption("bundleId", BuildConfig.APPLICATION_ID)
             binaryOption("smallBinary", "true")
         }
     }
+
+    macosArm64()
 
     applyAuthixSourceSetHierarchy()
 
     sourceSets {
         commonMain.dependencies {
             api(projects.core)
-            api(libs.foundation)
-            api(libs.resources)
+            api(libs.jetbrains.compose.foundation)
+            api(libs.jetbrains.compose.components.resources)
             api(libs.miuix.ui)
             api(libs.miuix.glass)
             api(libs.miuix.nav)
             api(libs.miuix.squircle)
-            implementation(libs.navigationevent)
+            implementation(libs.androidx.navigationevent)
             implementation(libs.miuix.preference)
-            implementation(libs.miuix.icons)
+            implementation(libs.miuix.icons.symbol)
         }
         getByName("jvmAndAndroidMain").dependencies {
-            api(libs.zxing)
+            api(libs.zxing.core)
         }
-        getByName("androidMain").dependencies {
+        androidMain.dependencies {
             implementation(libs.androidsvg)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
-            implementation(libs.coroutines.test)
+            implementation(libs.kotlinx.coroutines.test)
         }
     }
 }

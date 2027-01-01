@@ -52,14 +52,15 @@ jobs:
       - name: Run tests, lint, and debug builds
         run: >-
           ./gradlew --continue
+          spotlessCheck
           :core:desktopTest
           :core:linuxX64Test
           :core:compileKotlinMingwX64
-          :shared:desktopTest
-          :shared:testAndroidHostTest
-          :desktop:desktopJar
-          :android:assembleDebug
-          :android:lintDebug
+          :app:shared:desktopTest
+          :app:shared:testAndroidHostTest
+          :app:desktop:desktopJar
+          :app:android:assembleDebug
+          :app:android:lintDebug
 
       - name: Upload check reports on failure
         if: failure()
@@ -110,7 +111,7 @@ jobs:
           printf '%s' "$SIGNING_KEY" | base64 --decode > "$RUNNER_TEMP/keystore.jks"
 
       - name: Build signed Release APK
-        run: ./gradlew :android:assembleRelease
+        run: ./gradlew :app:android:assembleRelease
         env:
           KEYSTORE_PATH: "${{ runner.temp }}/keystore.jks"
           KEYSTORE_PASS: ${{ secrets.KEY_STORE_PASSWORD }}
@@ -153,7 +154,7 @@ jobs:
           - os: ubuntu-latest
             platform: linux-x64
             artifact-name: Authix-linux-x64-graalvm-app
-          - os: ubuntu-24.04-arm
+          - os: ubuntu-26.04-arm
             platform: linux-arm64
             artifact-name: Authix-linux-arm64-graalvm-app
           - os: windows-latest
@@ -186,7 +187,7 @@ jobs:
       - name: Build GraalVM Native Image (${{ matrix.platform }})
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: ./gradlew :desktop:createGraalvmNativeDistributable
+        run: ./gradlew :app:desktop:createGraalvmNativeDistributable
 
       - name: Rename ${{ matrix.platform }} artifact
         shell: bash
@@ -290,7 +291,7 @@ jobs:
           HEAD_SHA="$GITHUB_SHA"
           SHORT_SHA="$(git rev-parse --short HEAD)"
           BRANCH="$GITHUB_REF_NAME"
-          VERSION_NAME="$(sed -n 's/.*const val VERSION_NAME = "\([^"]*\)".*/\1/p' build-logic/common/src/main/kotlin/top/yukonga/authix/buildlogic/ProjectConfig.kt | head -n 1)"
+          VERSION_NAME="$(sed -n 's/.*const val APPLICATION_VERSION_NAME = "\([^"]*\)".*/\1/p' build-logic/src/main/kotlin/BuildConfig.kt | head -n 1)"
           VERSION_NAME="${VERSION_NAME:-dev}"
           VERSION_CODE="$(git rev-list --count HEAD)"
           COMMIT_AUTHOR="$(git log -1 --format=%an HEAD)"

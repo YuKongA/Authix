@@ -1,18 +1,27 @@
 package top.yukonga.authix.ui
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.input.InputMode
-import androidx.compose.ui.input.key.*
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -39,7 +48,9 @@ internal class ModalFocus {
         visible = true
     }
 
-    fun dismiss() { visible = false }
+    fun dismiss() {
+        visible = false
+    }
 
     private var restoreTrigger by mutableStateOf(false)
 
@@ -52,9 +63,11 @@ internal class ModalFocus {
     fun background(): Modifier {
         val mode = LocalInputModeManager.current.inputMode
         // Restore only once the underlying page can accept focus again, and only in keyboard navigation.
-        if (restoreTrigger) LaunchedEffect(Unit) {
-            if (mode == InputMode.Keyboard) trigger.requestFocus()
-            restoreTrigger = false
+        if (restoreTrigger) {
+            LaunchedEffect(Unit) {
+                if (mode == InputMode.Keyboard) trigger.requestFocus()
+                restoreTrigger = false
+            }
         }
         return if (active) coveredPage else Modifier
     }
@@ -80,16 +93,19 @@ internal class ModalFocus {
             modifier.onPreviewKeyEvent {
                 when {
                     !visible -> true
+
                     it.key == Key.Tab -> {
                         if (it.type == KeyEventType.KeyDown) {
                             manager.moveFocus(if (it.isShiftPressed) FocusDirection.Previous else FocusDirection.Next)
                         }
                         true
                     }
+
                     it.key == Key.Escape -> {
                         if (it.type == KeyEventType.KeyUp) dismiss()
                         true
                     }
+
                     else -> false
                 }
             }.focusProperties {

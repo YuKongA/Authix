@@ -1,3 +1,6 @@
+// Copyright 2027, Authix contributors
+// SPDX-License-Identifier: Apache-2.0
+
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -22,7 +25,9 @@ import kotlin.system.exitProcess
 private val isDarkThemeState = MutableStateFlow(false)
 private val isActiveState = MutableStateFlow(true)
 
-private class AppDelegate : NSObject(), NSApplicationDelegateProtocol {
+private class AppDelegate :
+    NSObject(),
+    NSApplicationDelegateProtocol {
     override fun applicationShouldTerminateAfterLastWindowClosed(sender: NSApplication): Boolean = true
 
     override fun applicationWillTerminate(notification: NSNotification) {

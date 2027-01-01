@@ -36,8 +36,7 @@ private fun decodePlainText(data: ByteArray): String {
     return decodeUtf8(data, 0)
 }
 
-private fun decodeUtf8(data: ByteArray, start: Int): String =
-    data.decodeToString(startIndex = start, endIndex = data.size, throwOnInvalidSequence = true)
+private fun decodeUtf8(data: ByteArray, start: Int): String = data.decodeToString(startIndex = start, endIndex = data.size, throwOnInvalidSequence = true)
 
 private fun decodeUtf16(data: ByteArray, littleEndian: Boolean, start: Int = 0): String {
     val length = data.size - start
@@ -153,7 +152,9 @@ private class OnePasswordArchive(private val data: ByteArray) {
                     if (data.int(descBase) != expectedCrc ||
                         data.int(descBase + 4) != compressedSize ||
                         data.int(descBase + 8) != uncompressedSize
-                    ) invalidFile()
+                    ) {
+                        invalidFile()
+                    }
                 }
                 val expanded = extract(dataStart, compressedSize, uncompressedSize, method)
                 try {
@@ -179,7 +180,9 @@ private class OnePasswordArchive(private val data: ByteArray) {
             if (compressedSize != uncompressedSize) invalidFile()
             data.copyOfRange(start, start + compressedSize)
         }
+
         METHOD_DEFLATED -> RawDeflate.inflate(data, start, compressedSize, uncompressedSize)
+
         else -> invalidFile()
     }
 
@@ -299,7 +302,9 @@ private object RawDeflate {
                         bits.copyBytes(out, outPos, len)
                         outPos += len
                     }
+
                     1 -> outPos = decodeBlock(bits, fixedLitLen, fixedDist, out, outPos, expectedSize)
+
                     2 -> {
                         val hlit = bits.readBits(5) + 257
                         val hdist = bits.readBits(5) + 1
@@ -313,6 +318,7 @@ private object RawDeflate {
                         while (idx < lengths.size) {
                             when (val sym = codeTree.decode(bits)) {
                                 in 0..15 -> lengths[idx++] = sym
+
                                 16 -> {
                                     if (idx == 0) invalidFile()
                                     val repeat = bits.readBits(2) + 3
@@ -320,16 +326,19 @@ private object RawDeflate {
                                     val prev = lengths[idx - 1]
                                     repeat(repeat) { lengths[idx++] = prev }
                                 }
+
                                 17 -> {
                                     val repeat = bits.readBits(3) + 3
                                     if (idx + repeat > lengths.size) invalidFile()
                                     idx += repeat
                                 }
+
                                 18 -> {
                                     val repeat = bits.readBits(7) + 11
                                     if (idx + repeat > lengths.size) invalidFile()
                                     idx += repeat
                                 }
+
                                 else -> invalidFile()
                             }
                         }
@@ -338,6 +347,7 @@ private object RawDeflate {
                         val distTree = HuffmanTree.build(lengths.copyOfRange(hlit, hlit + hdist))
                         outPos = decodeBlock(bits, litTree, distTree, out, outPos, expectedSize)
                     }
+
                     else -> invalidFile()
                 }
             }
@@ -366,7 +376,9 @@ private object RawDeflate {
                     if (pos >= expectedSize) invalidFile()
                     out[pos++] = sym.toByte()
                 }
+
                 sym == 256 -> return pos
+
                 sym in 257..285 -> {
                     val lenIdx = sym - 257
                     val length = lengthBase[lenIdx] + bits.readBits(lengthExtra[lenIdx])
@@ -379,6 +391,7 @@ private object RawDeflate {
                         pos++
                     }
                 }
+
                 else -> invalidFile()
             }
         }

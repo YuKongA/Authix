@@ -6,7 +6,19 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
@@ -20,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,8 +57,18 @@ import kotlinx.coroutines.flow.first
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
-import top.yukonga.authix.resources.*
-import top.yukonga.miuix.kmp.basic.*
+import top.yukonga.authix.resources.Res
+import top.yukonga.authix.resources.mark_foreground
+import top.yukonga.authix.resources.password_mismatch
+import top.yukonga.authix.resources.password_placeholder
+import top.yukonga.authix.resources.password_short
+import top.yukonga.authix.resources.working
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.max
@@ -117,15 +140,15 @@ internal fun SmoothSpacedColumn(
 @Composable
 internal fun Form(
     title: String,
-    onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    onBack: (() -> Unit)? = null,
     maxWidth: Dp = 640.dp,
     contentPadding: PaddingValues = PaddingValues(12.dp),
     content: @Composable () -> Unit,
 ) {
     val scroll = rememberScrollState()
     val bar = MiuixScrollBehavior()
-    GlassPage(title, scroll.canScrollBackward, modifier, onBack, scroll = bar) { insets ->
+    GlassPage(title, scroll.canScrollBackward, modifier = modifier, onBack = onBack, scroll = bar) { insets ->
         SmoothSpacedColumn(
             spacing = 12.dp,
             modifier = Modifier.widthIn(max = maxWidth).fillMaxSize().consumeWindowInsets(insets)
@@ -154,24 +177,25 @@ internal fun EditRow(
     title: String,
     state: TextFieldState,
     enabled: Boolean,
+    inputModifier: Modifier = Modifier,
     hint: String = "",
     summary: String? = null,
     error: StringResource? = null,
     secret: Boolean = false,
     numeric: Boolean = false,
     imeAction: ImeAction = ImeAction.Next,
-    inputModifier: Modifier = Modifier,
     onClearError: () -> Unit = {},
 ) {
     val colors = MiuixTheme.colorScheme
     val focusRequester = remember { FocusRequester() }
     val notice = remember { BringIntoViewRequester() }
+    val currentOnClearError by rememberUpdatedState(onClearError)
     val hasError = error != null
     if (hasError) {
         LaunchedEffect(error) { notice.bringIntoView() }
         LaunchedEffect(error) {
             snapshotFlow { state.text }.drop(1).first()
-            onClearError()
+            currentOnClearError()
         }
     }
     val titleColor = if (enabled) colors.onSurface else colors.disabledOnSecondaryVariant
@@ -239,8 +263,14 @@ internal fun EditRow(
                         decorator = { inner ->
                             Box(Modifier.fillMaxWidth(), Alignment.CenterEnd) {
                                 if (state.text.isEmpty() && hint.isNotEmpty()) {
-                                    Text(hint, color = placeholderColor, style = MiuixTheme.textStyles.main,
-                                        textAlign = TextAlign.End, maxLines = 1, softWrap = false)
+                                    Text(
+                                        hint,
+                                        color = placeholderColor,
+                                        style = MiuixTheme.textStyles.main,
+                                        textAlign = TextAlign.End,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
                                 }
                                 inner()
                             }
@@ -258,8 +288,14 @@ internal fun EditRow(
                         decorator = { inner ->
                             Box(Modifier.fillMaxWidth(), Alignment.CenterEnd) {
                                 if (state.text.isEmpty() && hint.isNotEmpty()) {
-                                    Text(hint, color = placeholderColor, style = MiuixTheme.textStyles.main,
-                                        textAlign = TextAlign.End, maxLines = 1, softWrap = false)
+                                    Text(
+                                        hint,
+                                        color = placeholderColor,
+                                        style = MiuixTheme.textStyles.main,
+                                        textAlign = TextAlign.End,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
                                 }
                                 inner()
                             }
@@ -339,8 +375,13 @@ internal fun Hint(text: String, modifier: Modifier = Modifier) {
 
 @Composable
 internal fun Primary(label: String, busy: Boolean, action: () -> Unit) {
-    TextButton(if (busy) stringResource(Res.string.working) else label, action, Modifier.fillMaxWidth(), enabled = !busy,
-        colors = ButtonDefaults.textButtonColorsPrimary())
+    TextButton(
+        if (busy) stringResource(Res.string.working) else label,
+        action,
+        Modifier.fillMaxWidth(),
+        enabled = !busy,
+        colors = ButtonDefaults.textButtonColorsPrimary(),
+    )
 }
 
 internal fun passwordError(password: String, confirmation: String): StringResource? = when {

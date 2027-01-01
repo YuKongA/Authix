@@ -37,8 +37,7 @@ class DesktopPreferences(directory: File = DesktopStorage.configDirectory()) : P
         }
     }
 
-    private fun getBoolean(key: String, default: Boolean): Boolean =
-        props.getProperty(key)?.toBooleanStrictOrNull() ?: default
+    private fun getBoolean(key: String, default: Boolean): Boolean = props.getProperty(key)?.toBooleanStrictOrNull() ?: default
 
     private fun setBoolean(key: String, value: Boolean) {
         props.setProperty(key, value.toString())

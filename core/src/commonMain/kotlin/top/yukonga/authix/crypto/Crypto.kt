@@ -34,11 +34,9 @@ object Crypto {
     private suspend fun cipher(key: ByteArray) = provider.get(AES.GCM).keyDecoder()
         .decodeFromByteArray(AES.Key.Format.RAW, key).cipher()
 
-    suspend fun seal(key: ByteArray, data: ByteArray, aad: ByteArray): ByteArray =
-        cipher(key).encrypt(data, aad)
+    suspend fun seal(key: ByteArray, data: ByteArray, aad: ByteArray): ByteArray = cipher(key).encrypt(data, aad)
 
-    suspend fun open(key: ByteArray, data: ByteArray, aad: ByteArray): ByteArray =
-        cipher(key).decrypt(data, aad)
+    suspend fun open(key: ByteArray, data: ByteArray, aad: ByteArray): ByteArray = cipher(key).decrypt(data, aad)
 
     // SHA-1 is used solely for interoperability with existing TOTP issuers.
     @OptIn(DelicateCryptographyApi::class)

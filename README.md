@@ -56,10 +56,11 @@ Authix/
 Requires **JDK 21** and Android SDK (`compileSdk 37` for Android).
 
 ```bash
-./gradlew :core:desktopTest :core:linuxX64Test :shared:desktopTest :shared:testAndroidHostTest
-./gradlew :android:assembleDebug             # or :android:assembleRelease
-./gradlew :desktop:run                       # JVM desktop
-./gradlew :desktop:createGraalvmNativeDistributable
+./gradlew spotlessCheck
+./gradlew :core:desktopTest :core:linuxX64Test :app:shared:desktopTest :app:shared:testAndroidHostTest
+./gradlew :app:android:assembleDebug             # or :app:android:assembleRelease
+./gradlew :app:desktop:run                       # JVM desktop
+./gradlew :app:desktop:createGraalvmNativeDistributable
 ```
 
 For signed Android builds, set `KEYSTORE_PATH`, `KEYSTORE_PASS`, `KEY_ALIAS`, and `KEY_PASSWORD` in `local.properties` or environment variables.

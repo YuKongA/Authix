@@ -70,6 +70,7 @@ object OtpAuthUri {
             val argument = decode(value.substring(equals + 1, end))
             when (key) {
                 "counter" -> throw InputFailure(Reason.UNSUPPORTED_COUNTER)
+
                 "secret", "issuer", "algorithm", "digits", "period" -> {
                     requireInput(params.put(key, argument) == null, Reason.DUPLICATE_LINK_PARAMETER)
                 }

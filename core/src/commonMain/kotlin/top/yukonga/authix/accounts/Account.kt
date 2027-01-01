@@ -14,21 +14,29 @@ class Account(val otp: Otp, val group: String = "", val id: String = Crypto.rand
         requireInput(group.length <= 128 && group.none { it.isISOControl() }, Reason.INVALID_GROUP)
     }
 
-    fun matches(query: String, selectedGroup: String?) =
-        (selectedGroup == null || selectedGroup == group) &&
-            (otp.name.contains(query, ignoreCase = true) || otp.issuer.contains(query, ignoreCase = true))
+    fun matches(query: String, selectedGroup: String?) = (selectedGroup == null || selectedGroup == group) &&
+        (otp.name.contains(query, ignoreCase = true) || otp.issuer.contains(query, ignoreCase = true))
 
     fun clear() = otp.secret.fill(0)
 
     companion object {
         fun manual(
-            previous: Account?, issuer: String, name: String, secret: String, group: String,
-            algorithm: Algorithm, digits: Int, period: String,
+            previous: Account?,
+            issuer: String,
+            name: String,
+            secret: String,
+            group: String,
+            algorithm: Algorithm,
+            digits: Int,
+            period: String,
         ): Account {
             val seconds = period.toIntOrNull()
             if (seconds == null || seconds <= 0 || !period.all { it in '0'..'9' }) throw InputFailure(Reason.INVALID_PERIOD)
-            val bytes = if (previous != null && secret.isEmpty()) previous.otp.secret.copyOf()
-            else Base32.decode(secret.filterNot { it == ' ' })
+            val bytes = if (previous != null && secret.isEmpty()) {
+                previous.otp.secret.copyOf()
+            } else {
+                Base32.decode(secret.filterNot { it == ' ' })
+            }
             return try {
                 val otp = Otp(issuer.trim(), name.trim(), bytes, algorithm, digits, seconds)
                 if (previous == null) Account(otp, group.trim()) else Account(otp, group.trim(), previous.id)

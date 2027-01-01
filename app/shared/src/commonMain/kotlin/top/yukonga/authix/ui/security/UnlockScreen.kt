@@ -3,7 +3,16 @@ package top.yukonga.authix.ui.security
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.CapturedAnimatedVisibility
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.add
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -24,19 +33,133 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.stringResource
-import top.yukonga.authix.resources.*
+import top.yukonga.authix.resources.Res
+import top.yukonga.authix.resources.account_file_export
+import top.yukonga.authix.resources.account_file_export_hint
+import top.yukonga.authix.resources.account_file_import
+import top.yukonga.authix.resources.account_file_import_hint
+import top.yukonga.authix.resources.add_password
+import top.yukonga.authix.resources.add_password_details
+import top.yukonga.authix.resources.add_password_hint
+import top.yukonga.authix.resources.allow_screenshots
+import top.yukonga.authix.resources.allow_screenshots_hint
+import top.yukonga.authix.resources.app_name
+import top.yukonga.authix.resources.appearance
+import top.yukonga.authix.resources.auto_prompt
+import top.yukonga.authix.resources.auto_prompt_hint
+import top.yukonga.authix.resources.background_blur
+import top.yukonga.authix.resources.background_blur_hint
+import top.yukonga.authix.resources.change_password
+import top.yukonga.authix.resources.change_password_hint
+import top.yukonga.authix.resources.change_password_summary
+import top.yukonga.authix.resources.cross_axis_interception
+import top.yukonga.authix.resources.cross_axis_interception_hint
+import top.yukonga.authix.resources.data_management
+import top.yukonga.authix.resources.device_check
+import top.yukonga.authix.resources.device_enable
+import top.yukonga.authix.resources.device_enable_hint
+import top.yukonga.authix.resources.device_fallback
+import top.yukonga.authix.resources.device_keep_password
+import top.yukonga.authix.resources.device_lock_needed
+import top.yukonga.authix.resources.device_rebind
+import top.yukonga.authix.resources.device_rebind_after_lock
+import top.yukonga.authix.resources.device_rebind_hint
+import top.yukonga.authix.resources.device_remove
+import top.yukonga.authix.resources.device_replace_hint
+import top.yukonga.authix.resources.device_unlock
+import top.yukonga.authix.resources.device_unlock_hint
+import top.yukonga.authix.resources.disable_app_lock
+import top.yukonga.authix.resources.disable_app_lock_hint
+import top.yukonga.authix.resources.effect_unavailable
+import top.yukonga.authix.resources.enable_app_lock
+import top.yukonga.authix.resources.encrypted_backup
+import top.yukonga.authix.resources.encrypted_backup_hint
+import top.yukonga.authix.resources.existing_accounts
+import top.yukonga.authix.resources.general
+import top.yukonga.authix.resources.icon_packs
+import top.yukonga.authix.resources.icon_packs_summary
+import top.yukonga.authix.resources.import_backup
+import top.yukonga.authix.resources.import_backup_hint
+import top.yukonga.authix.resources.import_icon_pack_hint
+import top.yukonga.authix.resources.lock_15_seconds
+import top.yukonga.authix.resources.lock_1_minute
+import top.yukonga.authix.resources.lock_30_seconds
+import top.yukonga.authix.resources.lock_5_seconds
+import top.yukonga.authix.resources.lock_delay
+import top.yukonga.authix.resources.lock_delay_hint
+import top.yukonga.authix.resources.lock_immediately
+import top.yukonga.authix.resources.lock_off_hint
+import top.yukonga.authix.resources.lock_off_warning
+import top.yukonga.authix.resources.password_confirm
+import top.yukonga.authix.resources.password_current
+import top.yukonga.authix.resources.password_current_required
+import top.yukonga.authix.resources.password_new
+import top.yukonga.authix.resources.password_save
+import top.yukonga.authix.resources.restore_backup
+import top.yukonga.authix.resources.retry
+import top.yukonga.authix.resources.security
+import top.yukonga.authix.resources.settings
+import top.yukonga.authix.resources.show_edit_secret
+import top.yukonga.authix.resources.show_edit_secret_hint
+import top.yukonga.authix.resources.show_icons
+import top.yukonga.authix.resources.show_icons_hint
+import top.yukonga.authix.resources.show_next_code
+import top.yukonga.authix.resources.show_next_code_hint
+import top.yukonga.authix.resources.smooth_corners
+import top.yukonga.authix.resources.smooth_corners_hint
+import top.yukonga.authix.resources.tap_to_copy
+import top.yukonga.authix.resources.tap_to_copy_hint
+import top.yukonga.authix.resources.theme_dark
+import top.yukonga.authix.resources.theme_light
+import top.yukonga.authix.resources.theme_mode
+import top.yukonga.authix.resources.theme_mode_hint
+import top.yukonga.authix.resources.theme_system
+import top.yukonga.authix.resources.unlock
+import top.yukonga.authix.resources.unlock_hint
+import top.yukonga.authix.resources.verify_continue
+import top.yukonga.authix.resources.verify_disable
 import top.yukonga.authix.security.DeviceBinding
 import top.yukonga.authix.security.DeviceUnlock
 import top.yukonga.authix.transfer.TransferHost
+import top.yukonga.authix.ui.AppDisplay
+import top.yukonga.authix.ui.Appearance
+import top.yukonga.authix.ui.AuthixMark
+import top.yukonga.authix.ui.AuthixState
+import top.yukonga.authix.ui.CardItem
+import top.yukonga.authix.ui.ErrorBanner
+import top.yukonga.authix.ui.Form
+import top.yukonga.authix.ui.GlassPage
+import top.yukonga.authix.ui.LocalPageBackdrop
+import top.yukonga.authix.ui.LocalScreenshotProtectionSupported
+import top.yukonga.authix.ui.ModalFocus
+import top.yukonga.authix.ui.NoticeCard
+import top.yukonga.authix.ui.NoticeTone
+import top.yukonga.authix.ui.Page
+import top.yukonga.authix.ui.PreferenceGroup
+import top.yukonga.authix.ui.Primary
+import top.yukonga.authix.ui.SecretCardGroup
+import top.yukonga.authix.ui.SecretInput
+import top.yukonga.authix.ui.SmoothSpacedColumn
+import top.yukonga.authix.ui.coveredPage
+import top.yukonga.authix.ui.errorMessage
+import top.yukonga.authix.ui.groupedCardItems
+import top.yukonga.authix.ui.noticeSwapTransition
+import top.yukonga.authix.ui.pageScroll
+import top.yukonga.authix.ui.passwordError
+import top.yukonga.authix.ui.rememberGateControlsEnterTransition
+import top.yukonga.authix.ui.rememberGateControlsExitTransition
+import top.yukonga.authix.ui.safeInsets
 import top.yukonga.authix.ui.transfer.ResumeFile
-import top.yukonga.authix.ui.*
 import top.yukonga.authix.vault.Protection
-import top.yukonga.miuix.kmp.basic.*
-import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
-import top.yukonga.miuix.kmp.squircle.isSquircleEnabled
+import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
+import top.yukonga.miuix.kmp.squircle.isSquircleEnabled
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 
@@ -66,6 +189,7 @@ internal fun UnlockScreen(page: Page, state: AuthixState, device: DeviceUnlock, 
                     }
                 }
             }
+
             Page.CREATE -> AnimatedContent(
                 targetState = state.fileWaiting,
                 modifier = Modifier.fillMaxWidth(),
@@ -84,6 +208,7 @@ internal fun UnlockScreen(page: Page, state: AuthixState, device: DeviceUnlock, 
                     }
                 }
             }
+
             else -> Authorization(state, device, stringResource(Res.string.unlock), state::unlock)
         }
     }
@@ -115,15 +240,19 @@ internal fun UnlockHint(modifier: Modifier = Modifier) {
 
 @Composable
 private fun GateFrame(
-    modifier: Modifier,
+    modifier: Modifier = Modifier,
     subtitle: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit = {},
 ) {
     val colors = MiuixTheme.colorScheme
     Scaffold(modifier = modifier, contentWindowInsets = safeInsets()) { padding ->
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
-            listOf(lerp(colors.surface, colors.primary, .16f), colors.surface, colors.surface),
-        )))
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(
+                    listOf(lerp(colors.surface, colors.primary, .16f), colors.surface, colors.surface),
+                ),
+            ),
+        )
         BoxWithConstraints(
             Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding().overScrollVertical(),
             contentAlignment = Alignment.TopCenter,
@@ -525,7 +654,7 @@ internal fun SettingsScreen(state: AuthixState, device: DeviceUnlock, host: Tran
 internal fun SecurityScreen(page: Page, state: AuthixState, device: DeviceUnlock) {
     val mode = state.protection ?: return
     if (page == Page.REMOVE_LOCK) {
-        Form(stringResource(Res.string.disable_app_lock), state::back) {
+        Form(stringResource(Res.string.disable_app_lock), onBack = state::back) {
             NoticeCard(NoticeTone.WARNING, body = stringResource(Res.string.lock_off_warning))
             if (mode != Protection.AUTOMATIC) {
                 Authorization(state, device, stringResource(Res.string.verify_disable)) { state.removeLock(it, device) }
@@ -542,7 +671,7 @@ internal fun SecurityScreen(page: Page, state: AuthixState, device: DeviceUnlock
         mode.hasPassword -> stringResource(Res.string.change_password)
         else -> stringResource(Res.string.add_password)
     }
-    Form(title, state::back) {
+    Form(title, onBack = state::back) {
         NoticeCard(
             tone = if (enable && !mode.hasDevice) NoticeTone.WARNING else NoticeTone.INFO,
             body = when {
@@ -553,12 +682,14 @@ internal fun SecurityScreen(page: Page, state: AuthixState, device: DeviceUnlock
             },
         )
         SecretCardGroup {
-            if (mode.hasPassword) SecretInput(
-                stringResource(Res.string.password_current),
-                current,
-                !state.busy,
-                imeAction = if (enable) ImeAction.Done else ImeAction.Next,
-            )
+            if (mode.hasPassword) {
+                SecretInput(
+                    stringResource(Res.string.password_current),
+                    current,
+                    !state.busy,
+                    imeAction = if (enable) ImeAction.Done else ImeAction.Next,
+                )
+            }
             if (!enable) {
                 SecretInput(stringResource(Res.string.password_new), new, !state.busy, imeAction = ImeAction.Next)
                 SecretInput(stringResource(Res.string.password_confirm), confirm, !state.busy, imeAction = ImeAction.Done)
@@ -567,9 +698,11 @@ internal fun SecurityScreen(page: Page, state: AuthixState, device: DeviceUnlock
         ErrorBanner(state.error)
         Primary(stringResource(if (enable || !mode.hasPassword) Res.string.verify_continue else Res.string.password_save), state.busy) {
             val old = current.text.toString()
-            if (mode.hasPassword && old.isEmpty()) state.error = Res.string.password_current_required
-            else if (enable) state.enable(old, device)
-            else {
+            if (mode.hasPassword && old.isEmpty()) {
+                state.error = Res.string.password_current_required
+            } else if (enable) {
+                state.enable(old, device)
+            } else {
                 val value = new.text.toString()
                 state.error = passwordError(value, confirm.text.toString())
                 if (state.error == null) state.changePassword(old, value, device)

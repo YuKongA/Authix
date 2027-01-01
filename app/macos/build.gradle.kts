@@ -1,16 +1,20 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
-import top.yukonga.authix.buildlogic.ProjectConfig
 
 plugins {
-    id("authix.multiplatform")
-    id("authix.compose")
+    alias(libs.plugins.composeCompiler)
+    alias(libs.plugins.composeMultiplatform)
+    alias(libs.plugins.kotlinMultiplatform)
+    id("module.kotlin-jvm-toolchain")
+    id("module.spotless")
 }
 
 kotlin {
-    macosArm64 {
-        binaries.executable {
+    listOf(
+        macosArm64(),
+    ).forEach {
+        it.binaries.executable {
             entryPoint = "main"
-            binaryOption("bundleId", ProjectConfig.PACKAGE_NAME)
+            binaryOption("bundleId", BuildConfig.APPLICATION_ID)
             binaryOption("smallBinary", "true")
         }
     }
@@ -19,7 +23,7 @@ kotlin {
         macosArm64Main {
             kotlin.srcDir("src/macosMain/kotlin")
             dependencies {
-                implementation(projects.shared)
+                implementation(projects.app.shared)
             }
         }
     }
@@ -30,12 +34,12 @@ compose.desktop {
         targets(kotlin.targets.getByName("macosArm64"))
         distributions {
             targetFormats(TargetFormat.Dmg)
-            packageName = ProjectConfig.APP_NAME
-            packageVersion = ProjectConfig.VERSION_NAME
+            packageName = BuildConfig.APPLICATION_NAME
+            packageVersion = BuildConfig.APPLICATION_VERSION_NAME
             description = "Offline-first two-factor authenticator"
             copyright = "Copyright © 2026 YuKongA"
             macOS {
-                bundleID = ProjectConfig.PACKAGE_NAME
+                bundleID = BuildConfig.APPLICATION_ID
                 iconFile = project.file("../desktop/resources/macos/icon.icns")
             }
         }

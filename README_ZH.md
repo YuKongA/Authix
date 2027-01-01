@@ -56,10 +56,11 @@ Authix/
 需要 **JDK 21** 与 Android SDK（Android 目标需 `compileSdk 37`）。
 
 ```bash
-./gradlew :core:desktopTest :core:linuxX64Test :shared:desktopTest :shared:testAndroidHostTest
-./gradlew :android:assembleDebug             # 或 :android:assembleRelease
-./gradlew :desktop:run                       # JVM 桌面端
-./gradlew :desktop:createGraalvmNativeDistributable
+./gradlew spotlessCheck
+./gradlew :core:desktopTest :core:linuxX64Test :app:shared:desktopTest :app:shared:testAndroidHostTest
+./gradlew :app:android:assembleDebug             # 或 :app:android:assembleRelease
+./gradlew :app:desktop:run                       # JVM 桌面端
+./gradlew :app:desktop:createGraalvmNativeDistributable
 ```
 
 本地签名构建 Android 包需在 `local.properties` 或环境变量中配置 `KEYSTORE_PATH`、`KEYSTORE_PASS`、`KEY_ALIAS` 与 `KEY_PASSWORD`。

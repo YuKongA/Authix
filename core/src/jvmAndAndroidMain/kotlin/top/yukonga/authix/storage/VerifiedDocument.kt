@@ -103,16 +103,18 @@ suspend fun writeVerifiedDocument(
     } finally {
         // The original error must survive a provider refusing truncation. No suspension here:
         // an automatic lock cancels the job, but a partial plaintext file still needs clearing.
-        if (clearOnFailure) try {
-            write("wt")?.close()
-        } catch (_: IOException) {
-            // The document provider may have gone offline.
-        } catch (_: SecurityException) {
-            // The write grant may have been revoked.
-        } catch (_: IllegalArgumentException) {
-            // Some providers do not accept truncate mode.
-        } catch (_: UnsupportedOperationException) {
-            // The provider does not support truncation.
+        if (clearOnFailure) {
+            try {
+                write("wt")?.close()
+            } catch (_: IOException) {
+                // The document provider may have gone offline.
+            } catch (_: SecurityException) {
+                // The write grant may have been revoked.
+            } catch (_: IllegalArgumentException) {
+                // Some providers do not accept truncate mode.
+            } catch (_: UnsupportedOperationException) {
+                // The provider does not support truncation.
+            }
         }
     }
 }

@@ -30,7 +30,10 @@ class LockSession(private val elapsed: () -> Long) {
 
     fun consume(challenge: Challenge, purpose: String): Boolean {
         if (challenge.generation != generation || challenge.id != operation ||
-            challenge.purpose != purpose || deadline != null) return false
+            challenge.purpose != purpose || deadline != null
+        ) {
+            return false
+        }
         operation++
         return true
     }

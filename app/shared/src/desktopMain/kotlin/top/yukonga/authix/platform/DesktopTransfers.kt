@@ -91,8 +91,7 @@ class DesktopTransfers(
         state.permission(state.epoch, granted = false)
     }
 
-    override suspend fun encode(value: String): QrMatrix =
-        withContext(Dispatchers.Default) { DesktopQrImages.encode(value) }
+    override suspend fun encode(value: String): QrMatrix = withContext(Dispatchers.Default) { DesktopQrImages.encode(value) }
 
     @Composable
     override fun Camera() = Unit

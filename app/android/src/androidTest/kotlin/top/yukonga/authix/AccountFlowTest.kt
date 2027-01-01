@@ -5,17 +5,73 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.*
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
-import kotlinx.coroutines.*
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import top.yukonga.authix.qr.QrImages
-import top.yukonga.authix.resources.*
+import top.yukonga.authix.resources.Res
+import top.yukonga.authix.resources.account_add
+import top.yukonga.authix.resources.account_delete
+import top.yukonga.authix.resources.account_empty
+import top.yukonga.authix.resources.account_key
+import top.yukonga.authix.resources.account_manual
+import top.yukonga.authix.resources.account_name
+import top.yukonga.authix.resources.account_no_matches
+import top.yukonga.authix.resources.account_search
+import top.yukonga.authix.resources.account_title
+import top.yukonga.authix.resources.account_transfer_qr
+import top.yukonga.authix.resources.auto_prompt
+import top.yukonga.authix.resources.back
+import top.yukonga.authix.resources.cancel
+import top.yukonga.authix.resources.change_password
+import top.yukonga.authix.resources.create_vault
+import top.yukonga.authix.resources.cross_axis_interception
+import top.yukonga.authix.resources.lock_delay
+import top.yukonga.authix.resources.password_confirm
+import top.yukonga.authix.resources.password_create
+import top.yukonga.authix.resources.password_current
+import top.yukonga.authix.resources.password_label
+import top.yukonga.authix.resources.save
+import top.yukonga.authix.resources.security
+import top.yukonga.authix.resources.settings
+import top.yukonga.authix.resources.skip_lock
+import top.yukonga.authix.resources.tap_to_copy
+import top.yukonga.authix.resources.transfer_qr_description
+import top.yukonga.authix.resources.transfer_qr_timeout
+import top.yukonga.authix.resources.transfer_show_qr
+import top.yukonga.authix.resources.unlock
+import top.yukonga.authix.resources.unlock_hint
+import top.yukonga.authix.resources.validation_key_required
 import top.yukonga.authix.security.AndroidPreferences
 import top.yukonga.authix.security.DeviceBinding
 import top.yukonga.authix.security.DeviceUnlock
@@ -64,10 +120,16 @@ class AccountFlowTest {
                 override fun chooseImage(): Unit = error("Unexpected image picker")
                 override fun requestCamera(): Unit = error("Unexpected camera")
                 override suspend fun encode(value: String) = QrImages.encode(value)
-                @Composable override fun Camera() { error("Unexpected camera") }
+
+                @Composable override fun Camera() {
+                    error("Unexpected camera")
+                }
             }
             compose.setContent { Box(modifier) { AuthixApp(state, device, transfers, inMultiWindow = false) } }
-            compose.runOnIdle { state.start(); state.resume() }
+            compose.runOnIdle {
+                state.start()
+                state.resume()
+            }
             awaitText(label(Res.string.create_vault))
             test(state)
         } finally {
@@ -256,7 +318,10 @@ class AccountFlowTest {
         compose.onNodeWithText(label(Res.string.auto_prompt)).performScrollTo().performClick()
         compose.runOnIdle { state.lock() }
         awaitText(label(Res.string.unlock))
-        compose.runOnIdle { state.hide(); state.leave() }
+        compose.runOnIdle {
+            state.hide()
+            state.leave()
+        }
         compose.runOnIdle { state.resume() }
         password.assertIsNotFocused()
         compose.onNodeWithText(label(Res.string.unlock)).performClick()

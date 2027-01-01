@@ -56,9 +56,17 @@ internal object CsvAccounts {
         val android: Boolean = false,
     )
 
-    private val shortAndroid = Header(android.size, listOf(
-        Column(0, "group"), Column(2, "type"), Column(3, "issuer"), Column(5, "secret"),
-    ), bitwarden = true, vault = true)
+    private val shortAndroid = Header(
+        android.size,
+        listOf(
+            Column(0, "group"),
+            Column(2, "type"),
+            Column(3, "issuer"),
+            Column(5, "secret"),
+        ),
+        bitwarden = true,
+        vault = true,
+    )
 
     private fun header(reader: Reader, rows: FileRows): Header {
         val line = reader.line
@@ -103,9 +111,13 @@ internal object CsvAccounts {
                     "type" -> "type"
                     else -> continue
                 }
+
                 vault && raw == "otpauth" -> "secret"
+
                 vault && raw == "name" && has("username") -> "issuer"
+
                 vault && fieldKey(raw) == "uri" -> continue
+
                 else -> fieldKey(raw)
             }
             if (key.isEmpty()) continue
@@ -120,7 +132,9 @@ internal object CsvAccounts {
         val key = first[2 - offset].trim()
         if (!key.startsWith("otpauth://", ignoreCase = true) &&
             (key.isEmpty() || fieldKey(key).isNotEmpty() || key.any { it !in 'A'..'Z' && it !in '2'..'7' && it != '=' && it != ' ' })
-        ) invalidFile()
+        ) {
+            invalidFile()
+        }
         val fields = mutableMapOf<String, String>()
         columns.clear()
         for (i in first.indices) {
@@ -190,8 +204,16 @@ internal object CsvAccounts {
         val period = raw.substring(periodAt + 1, digitsAt)
         val digits = raw.substring(digitsAt + 1)
         if (period.toIntOrNull() == null || digits.toIntOrNull() == null) return rows.reject(line, Reason.COLUMNS)
-        rows.add(line, mapOf("bitwarden" to "true", "issuer" to issuer, "secret" to raw.substring(uriAt + 2, end),
-            "period" to period, "digits" to digits))
+        rows.add(
+            line,
+            mapOf(
+                "bitwarden" to "true",
+                "issuer" to issuer,
+                "secret" to raw.substring(uriAt + 2, end),
+                "period" to period,
+                "digits" to digits,
+            ),
+        )
     }
 
     private class Reader(private val text: String) {
@@ -249,7 +271,9 @@ internal object CsvAccounts {
                 position++
                 true
             }
+
             '\r', '\n', null -> false
+
             else -> invalidFile()
         }
 
@@ -262,11 +286,13 @@ internal object CsvAccounts {
             while (position < text.length) {
                 when (text[position]) {
                     separator -> if (!quoted) break
+
                     '\r', '\n' -> {
                         if (!quoted) break
                         newline()
                         continue
                     }
+
                     '"' -> {
                         if (!quoted) invalidFile()
                         if (text.getOrNull(position + 1) != '"') break

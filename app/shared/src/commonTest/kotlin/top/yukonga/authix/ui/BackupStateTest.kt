@@ -9,6 +9,8 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import top.yukonga.authix.accounts.Account
 import top.yukonga.authix.accounts.AccountCodec
+import top.yukonga.authix.crypto.Algorithm
+import top.yukonga.authix.crypto.Crypto
 import top.yukonga.authix.otp.Otp
 import top.yukonga.authix.resources.Res
 import top.yukonga.authix.resources.account_file_write
@@ -25,13 +27,18 @@ import top.yukonga.authix.transfer.backup.BackupV1
 import top.yukonga.authix.transfer.plain.AccountFiles
 import top.yukonga.authix.transfer.plain.AccountFormat
 import top.yukonga.authix.transfer.plain.FileIssue
-import top.yukonga.authix.vault.VaultFile
-import top.yukonga.authix.crypto.Algorithm
-import top.yukonga.authix.crypto.Crypto
 import top.yukonga.authix.vault.DeviceKey
 import top.yukonga.authix.vault.VaultAccess
+import top.yukonga.authix.vault.VaultFile
 import top.yukonga.authix.vault.VaultStore
-import kotlin.test.*
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 class BackupStateTest {
     private val autoKey = object : DeviceKey {
@@ -68,7 +75,9 @@ class BackupStateTest {
         var now = 0L
         preferences.lockDelay = 30_000L
         val state = AuthixState(this, VaultStore(TestFile()), { now }, preferences, autoKey) { error("Unexpected copy") }
-        suspend fun settle() { coroutineContext[Job]!!.children.toList().joinAll() }
+        suspend fun settle() {
+            coroutineContext[Job]!!.children.toList().joinAll()
+        }
         state.resume()
         state.start()
         settle()
@@ -118,7 +127,9 @@ class BackupStateTest {
     @Test fun automaticVaultFinishesOpeningWhenFocusReturnsWithoutAnotherResume() = runTest {
         val file = TestFile()
         fun controller() = AuthixState(this, VaultStore(file), { 0L }, preferences, autoKey) {}
-        suspend fun settle() { coroutineContext[Job]!!.children.toList().joinAll() }
+        suspend fun settle() {
+            coroutineContext[Job]!!.children.toList().joinAll()
+        }
         val state = controller()
         state.resume()
         state.start()
@@ -143,7 +154,9 @@ class BackupStateTest {
 
     @Test fun interruptedPasswordCheckPromptsOnceOnReturnButSystemPromptDoesNotLoop() = runTest {
         val state = AuthixState(this, VaultStore(TestFile()), { 0L }, preferences, autoKey) {}
-        suspend fun settle() { coroutineContext[Job]!!.children.toList().joinAll() }
+        suspend fun settle() {
+            coroutineContext[Job]!!.children.toList().joinAll()
+        }
         state.resume()
         state.start()
         settle()
@@ -172,7 +185,9 @@ class BackupStateTest {
 
     @Test fun editsAndReorderingSurvivePausesButReleaseOnExitAndLock() = runTest {
         val state = AuthixState(this, VaultStore(TestFile()), { 0L }, preferences, autoKey) {}
-        suspend fun settle() { coroutineContext[Job]!!.children.toList().joinAll() }
+        suspend fun settle() {
+            coroutineContext[Job]!!.children.toList().joinAll()
+        }
         state.resume()
         state.start()
         settle()
@@ -224,7 +239,9 @@ class BackupStateTest {
 
     @Test fun conflictChoiceSurvivesRecreationAndFreezesDuringImport() = runTest {
         val state = AuthixState(this, VaultStore(TestFile()), { 0L }, preferences, autoKey) {}
-        suspend fun settle() { coroutineContext[Job]!!.children.toList().joinAll() }
+        suspend fun settle() {
+            coroutineContext[Job]!!.children.toList().joinAll()
+        }
         val existing = Account(Otp("", "same", byteArrayOf(1)))
         val other = Account(Otp("", "same", byteArrayOf(2)))
         val backup = BackupV1.encode(listOf(other), passphrase)
@@ -261,7 +278,9 @@ class BackupStateTest {
     @Test fun pendingFreshRestoreCannotCreateAnEmptyVaultAndCanBeCancelled() = runTest {
         val file = TestFile()
         val state = AuthixState(this, VaultStore(file), { 0L }, preferences, autoKey) {}
-        suspend fun settle() { coroutineContext[Job]!!.children.toList().joinAll() }
+        suspend fun settle() {
+            coroutineContext[Job]!!.children.toList().joinAll()
+        }
         state.resume()
         state.start()
         settle()
@@ -299,7 +318,9 @@ class BackupStateTest {
         }
         val file = TestFile()
         val state = AuthixState(this, VaultStore(file), { 0L }, preferences, autoKey) {}
-        suspend fun settle() { coroutineContext[Job]!!.children.toList().joinAll() }
+        suspend fun settle() {
+            coroutineContext[Job]!!.children.toList().joinAll()
+        }
         state.resume()
         state.start()
         settle()
@@ -322,7 +343,9 @@ class BackupStateTest {
         val backup = BackupV1.encode(listOf(original), passphrase)
         val file = TestFile()
         fun controller() = AuthixState(this, VaultStore(file), { 0L }, preferences, autoKey) { error("unexpected copy") }
-        suspend fun settle() { coroutineContext[Job]!!.children.toList().joinAll() }
+        suspend fun settle() {
+            coroutineContext[Job]!!.children.toList().joinAll()
+        }
         val state = controller()
         state.resume()
         state.start()
@@ -361,7 +384,9 @@ class BackupStateTest {
     @Test fun plainImportPreviewsBeforeCreatingOrMergingAndClearsAbandonedKeys() = runTest {
         val file = TestFile()
         val state = AuthixState(this, VaultStore(file), { 0L }, preferences, autoKey) {}
-        suspend fun settle() { coroutineContext[Job]!!.children.toList().joinAll() }
+        suspend fun settle() {
+            coroutineContext[Job]!!.children.toList().joinAll()
+        }
         state.resume()
         state.start()
         settle()
@@ -414,7 +439,9 @@ class BackupStateTest {
 
     @Test fun plainExportReauthorizesAfterPickerAndWipesBothSuccessfulAndFailedWrites() = runTest {
         val state = AuthixState(this, VaultStore(TestFile()), { 0L }, preferences, autoKey) {}
-        suspend fun settle() { coroutineContext[Job]!!.children.toList().joinAll() }
+        suspend fun settle() {
+            coroutineContext[Job]!!.children.toList().joinAll()
+        }
         state.resume()
         state.start()
         settle()
@@ -430,7 +457,13 @@ class BackupStateTest {
         settle()
         var borrowed: ByteArray? = null
         var saved: ByteArray? = null
-        state.selectedFile(request, AccountOutput(AccountFormat.JSON) { borrowed = it; saved = it.copyOf() })
+        state.selectedFile(
+            request,
+            AccountOutput(AccountFormat.JSON) {
+                borrowed = it
+                saved = it.copyOf()
+            },
+        )
         state.resume()
         state.unlock(VaultAccess.Password(password))
         settle()
@@ -459,10 +492,13 @@ class BackupStateTest {
         assertNull(state.exportFormat)
         state.go(Page.EXPORT_START)
         borrowed = null
-        state.selectedFile(state.epoch, AccountOutput(AccountFormat.CSV) {
-            borrowed = it
-            throw TransferFailure(TransferFailure.Reason.ACCOUNT_FILE_WRITE)
-        })
+        state.selectedFile(
+            state.epoch,
+            AccountOutput(AccountFormat.CSV) {
+                borrowed = it
+                throw TransferFailure(TransferFailure.Reason.ACCOUNT_FILE_WRITE)
+            },
+        )
         state.exportAccounts(VaultAccess.Password(password))
         settle()
         assertEquals(Page.EXPORT_START, state.page)
@@ -473,7 +509,9 @@ class BackupStateTest {
 
     @Test fun lateProviderFailureCannotReopenExportAfterLock() = runTest {
         val state = AuthixState(this, VaultStore(TestFile()), { 0L }, preferences, autoKey) {}
-        suspend fun settle() { coroutineContext[Job]!!.children.toList().joinAll() }
+        suspend fun settle() {
+            coroutineContext[Job]!!.children.toList().joinAll()
+        }
         state.resume()
         state.start()
         settle()
@@ -484,11 +522,14 @@ class BackupStateTest {
         state.go(Page.EXPORT_START)
         val writing = CompletableDeferred<ByteArray>()
         val pending = CompletableDeferred<Unit>()
-        state.selectedFile(state.epoch, AccountOutput(AccountFormat.JSON) { bytes ->
-            writing.complete(bytes)
-            withContext(NonCancellable) { pending.await() }
-            throw TransferFailure(TransferFailure.Reason.ACCOUNT_FILE_WRITE)
-        })
+        state.selectedFile(
+            state.epoch,
+            AccountOutput(AccountFormat.JSON) { bytes ->
+                writing.complete(bytes)
+                withContext(NonCancellable) { pending.await() }
+                throw TransferFailure(TransferFailure.Reason.ACCOUNT_FILE_WRITE)
+            },
+        )
         state.exportAccounts(VaultAccess.Password(password))
         val borrowed = writing.await()
         val export = coroutineContext[Job]!!.children.single()
@@ -509,7 +550,9 @@ class BackupStateTest {
     @Test fun immediateLockRequiresNewConsentAndExportAuthorization() = runTest {
         val store = VaultStore(TestFile())
         val state = AuthixState(this, store, { 0L }, preferences, autoKey) { error("Unexpected copy") }
-        suspend fun settle() { coroutineContext[Job]!!.children.toList().joinAll() }
+        suspend fun settle() {
+            coroutineContext[Job]!!.children.toList().joinAll()
+        }
         state.resume()
         state.start()
         settle()
@@ -566,7 +609,9 @@ class BackupStateTest {
 
     @Test fun returningAfterBackgroundWriteSkipsExpiredBackupAuthorization() = runTest {
         val state = AuthixState(this, VaultStore(TestFile()), { 0L }, preferences, autoKey) { error("Unexpected copy") }
-        suspend fun settle() { coroutineContext[Job]!!.children.toList().joinAll() }
+        suspend fun settle() {
+            coroutineContext[Job]!!.children.toList().joinAll()
+        }
         state.resume()
         state.start()
         settle()
@@ -575,10 +620,13 @@ class BackupStateTest {
         state.selectTab(HomeTab.SETTINGS)
         for (failure in listOf(false, true)) {
             state.go(Page.BACKUP_START)
-            state.selectedFile(state.epoch, BackupOutput {
-                state.hide()
-                if (failure) throw TransferFailure(TransferFailure.Reason.BACKUP_WRITE)
-            })
+            state.selectedFile(
+                state.epoch,
+                BackupOutput {
+                    state.hide()
+                    if (failure) throw TransferFailure(TransferFailure.Reason.BACKUP_WRITE)
+                },
+            )
             state.authorizeBackup(state.automatic)
             settle()
             state.writeBackup(passphrase)
@@ -596,7 +644,9 @@ class BackupStateTest {
         val encrypted = BackupV1.encode(input, passphrase)
         val file = TestFile()
         val state = AuthixState(this, VaultStore(file), { 0L }, preferences, autoKey) { error("Unexpected copy") }
-        suspend fun settle() { coroutineContext[Job]!!.children.toList().joinAll() }
+        suspend fun settle() {
+            coroutineContext[Job]!!.children.toList().joinAll()
+        }
         state.start()
         settle()
         state.resume()
@@ -634,7 +684,9 @@ class BackupStateTest {
 
     @Test fun screenshotAndNextCodePreferencesPersist() = runTest {
         val state = AuthixState(this, VaultStore(TestFile()), { 0L }, preferences, autoKey) { error("Unexpected copy") }
-        suspend fun settle() { coroutineContext[Job]!!.children.toList().joinAll() }
+        suspend fun settle() {
+            coroutineContext[Job]!!.children.toList().joinAll()
+        }
         assertFalse(state.allowScreenshots)
         assertFalse(state.showEditSecret)
         assertFalse(state.showNextCode)
@@ -678,7 +730,9 @@ class BackupStateTest {
     @Test fun tapToCopyDefaultsOnAndGatesClipboardAccess() = runTest {
         var copied: String? = null
         val state = AuthixState(this, VaultStore(TestFile()), { 0L }, preferences, autoKey) { copied = it }
-        suspend fun settle() { coroutineContext[Job]!!.children.toList().joinAll() }
+        suspend fun settle() {
+            coroutineContext[Job]!!.children.toList().joinAll()
+        }
         assertTrue(state.tapToCopy)
         assertTrue(preferences.tapToCopy)
 
@@ -713,7 +767,9 @@ class BackupStateTest {
 
     @Test fun pendingAccountImportOpensPreviewDirectlyAfterUnlock() = runTest {
         val state = AuthixState(this, VaultStore(TestFile()), { 0L }, preferences, autoKey) { error("Unexpected copy") }
-        suspend fun settle() { coroutineContext[Job]!!.children.toList().joinAll() }
+        suspend fun settle() {
+            coroutineContext[Job]!!.children.toList().joinAll()
+        }
         state.resume()
         state.start()
         settle()
@@ -725,10 +781,13 @@ class BackupStateTest {
         settle()
         assertEquals(Page.LOCKED, state.page)
         var readCount = 0
-        state.selectedFile(request, AccountInput {
-            readCount++
-            "name,secret\nalice,MY\n".encodeToByteArray()
-        })
+        state.selectedFile(
+            request,
+            AccountInput {
+                readCount++
+                "name,secret\nalice,MY\n".encodeToByteArray()
+            },
+        )
         assertTrue(state.fileWaiting)
         assertEquals(0, readCount)
         state.resume()

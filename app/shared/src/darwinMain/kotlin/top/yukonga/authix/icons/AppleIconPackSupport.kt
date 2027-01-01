@@ -107,14 +107,12 @@ private fun findEndOfCentralDirectory(data: ByteArray): Int? {
     return null
 }
 
-private fun readU16(data: ByteArray, offset: Int): Int =
-    (data[offset].toInt() and 0xFF) or ((data[offset + 1].toInt() and 0xFF) shl 8)
+private fun readU16(data: ByteArray, offset: Int): Int = (data[offset].toInt() and 0xFF) or ((data[offset + 1].toInt() and 0xFF) shl 8)
 
-private fun readU32(data: ByteArray, offset: Int): Long =
-    (data[offset].toLong() and 0xFFL) or
-        ((data[offset + 1].toLong() and 0xFFL) shl 8) or
-        ((data[offset + 2].toLong() and 0xFFL) shl 16) or
-        ((data[offset + 3].toLong() and 0xFFL) shl 24)
+private fun readU32(data: ByteArray, offset: Int): Long = (data[offset].toLong() and 0xFFL) or
+    ((data[offset + 1].toLong() and 0xFFL) shl 8) or
+    ((data[offset + 2].toLong() and 0xFFL) shl 16) or
+    ((data[offset + 3].toLong() and 0xFFL) shl 24)
 
 private fun inflateRaw(source: ByteArray, offset: Int, length: Int, maxOutput: Int): ByteArray = memScoped {
     val stream = alloc<z_stream>()

@@ -11,11 +11,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import top.yukonga.authix.storage.AtomicVaultFile
+import top.yukonga.authix.vault.Protection
+import top.yukonga.authix.vault.VaultAccess
 import top.yukonga.authix.vault.VaultException
 import top.yukonga.authix.vault.VaultException.Reason
 import top.yukonga.authix.vault.VaultFile
-import top.yukonga.authix.vault.VaultAccess
-import top.yukonga.authix.vault.Protection
 import top.yukonga.authix.vault.VaultStore
 import java.io.File
 import java.io.FileDescriptor

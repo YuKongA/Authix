@@ -81,7 +81,9 @@ internal fun AccountIcon(
     val matched = remember(iconPacks, otp.issuer, otp.name) { iconPacks.findIcon(otp) }
     val cacheKey = if (matched != null) {
         "${matched.pack.metadata.uuid}:${matched.pack.metadata.version}:${matched.asset.filename}:${matched.asset.contentHash}:$sizePx"
-    } else null
+    } else {
+        null
+    }
 
     val bitmap by produceState<ImageBitmap?>(
         initialValue = cacheKey?.let(IconBitmapCache::get),

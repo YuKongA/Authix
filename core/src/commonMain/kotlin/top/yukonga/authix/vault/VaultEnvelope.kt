@@ -27,10 +27,12 @@ internal class VaultEnvelope private constructor(
                 }
             }
         }
+
         is VaultAccess.Device -> {
             if (!protection.hasDevice) throw VaultException(INVALID)
             access.key.unwrap(checkNotNull(platform).copyOf(), prefix + DEVICE)
         }
+
         is VaultAccess.Automatic -> {
             if (protection != Protection.AUTOMATIC) throw VaultException(INVALID)
             access.key.unwrap(checkNotNull(platform).copyOf(), prefix + AUTOMATIC)
@@ -65,8 +67,7 @@ internal class VaultEnvelope private constructor(
         return encode(key, prefix, next, master, wrapped, bytes, bodyOffset)
     }
 
-    suspend fun changePayload(key: ByteArray, payload: ByteArray): VaultEnvelope =
-        encode(key, prefix, protection, master, platform, sealPayload(key, prefix, payload))
+    suspend fun changePayload(key: ByteArray, payload: ByteArray): VaultEnvelope = encode(key, prefix, protection, master, platform, sealPayload(key, prefix, payload))
 
     companion object {
         private val format = "AUTHIXV\u0001".encodeToByteArray()
@@ -102,7 +103,9 @@ internal class VaultEnvelope private constructor(
                 if (bytes[LENGTH_OFFSET + i] != (size ushr (24 - 8 * i)).toByte()) throw VaultException(INVALID)
             }
             return VaultEnvelope(
-                bytes, bytes.copyOfRange(0, FLAG_OFFSET), mode,
+                bytes,
+                bytes.copyOfRange(0, FLAG_OFFSET),
+                mode,
                 if (masterSize > 0) bytes.copyOfRange(WRAPPERS_OFFSET, platformOffset) else null,
                 if (platformSize > 0) bytes.copyOfRange(platformOffset, platformOffset + platformSize) else null,
             )
@@ -126,13 +129,12 @@ internal class VaultEnvelope private constructor(
             return wrapped
         }
 
-        private suspend fun wrapPassword(key: ByteArray, prefix: ByteArray, password: String): ByteArray =
-            guarded(INVALID) {
-                val salt = Crypto.random(SALT_SIZE)
-                Crypto.derive(password, salt).useKey { wrappingKey ->
-                    salt + Crypto.seal(wrappingKey, key, prefix + PASSWORD + salt)
-                }
+        private suspend fun wrapPassword(key: ByteArray, prefix: ByteArray, password: String): ByteArray = guarded(INVALID) {
+            val salt = Crypto.random(SALT_SIZE)
+            Crypto.derive(password, salt).useKey { wrappingKey ->
+                salt + Crypto.seal(wrappingKey, key, prefix + PASSWORD + salt)
             }
+        }
 
         private suspend fun sealPayload(key: ByteArray, prefix: ByteArray, payload: ByteArray): ByteArray {
             if (payload.size > MAX_PAYLOAD) throw VaultException(INVALID)

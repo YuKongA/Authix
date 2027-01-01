@@ -41,8 +41,7 @@ fun ResourceEnvironmentFix(content: @Composable () -> Unit) {
     }
 }
 
-private fun authixResourceEnvironment(): ResourceEnvironment =
-    mapEnvironment(getSystemEnvironment())
+private fun authixResourceEnvironment(): ResourceEnvironment = mapEnvironment(getSystemEnvironment())
 
 private fun mapEnvironment(environment: ResourceEnvironment): ResourceEnvironment {
     val locale = NSLocale.preferredLanguages.firstOrNull()
@@ -62,6 +61,7 @@ private fun mapEnvironment(environment: ResourceEnvironment): ResourceEnvironmen
                 "Hant" -> RegionQualifier("TW")
                 else -> environment.region
             }
+
             else -> environment.region
         },
         theme = environment.theme,

@@ -19,6 +19,7 @@ import top.yukonga.authix.vault.VaultStore
 
 class AppVisibility(application: Application) : AndroidViewModel(application) {
     private val store = VaultStore(AtomicVaultFile(application.noBackupFilesDir))
+
     // Keep only the request generation across rotation, never a URI or an activity.
     internal var pickerGeneration: Long? = null
     internal fun takePickerRequest(): Long? = pickerGeneration.also { pickerGeneration = null }

@@ -17,23 +17,34 @@ import kotlin.io.encoding.Base64
 /** Only allow known OTP columns. In particular, never look for keys in notes or passwords. */
 internal fun fieldKey(raw: String): String = when (raw.trim().lowercase().filterNot { it == '_' || it == '-' || it == ' ' }) {
     "issuer", "service", "provider", "title", "organization", "servicename", "服务", "发行方" -> "issuer"
+
     "name", "account", "username", "label", "accountname", "loginusername", "email", "user", "账户", "账号", "用户名" -> "name"
+
     "secret", "key", "loginotp", "logintotp", "totp", "otp", "onetimepassword", "secretkey", "otpsecret", "totpsecret",
-    "totpkey", "sharedsecret", "authenticatorkey", "密钥", "一次性密码" -> "secret"
+    "totpkey", "sharedsecret", "authenticatorkey", "密钥", "一次性密码",
+    -> "secret"
+
     "uri", "url", "otpauth", "otpauthuri", "otpauthurl", "otpuri", "totpuri" -> "uri"
+
     "algorithm", "algo", "hash", "hashalgorithm", "算法" -> "algorithm"
+
     "digits", "length", "otpdigits", "位数" -> "digits"
+
     "period", "interval", "periodseconds", "timeperiod", "timestep", "周期" -> "period"
+
     "group", "folder", "category", "groupname", "分组" -> "group"
+
     "type", "otptype" -> "type"
+
     "counter" -> "counter"
+
     "encoding", "secretencoding", "keyencoding" -> "encoding"
+
     else -> ""
 }
 
 // Bitwarden uses a numeric item type on Android/JSON and a word in the vault CSV.
-internal fun isBitwardenLogin(type: String?): Boolean =
-    type.isNullOrBlank() || type.trim() == "1" || type.trim().equals("login", ignoreCase = true)
+internal fun isBitwardenLogin(type: String?): Boolean = type.isNullOrBlank() || type.trim() == "1" || type.trim().equals("login", ignoreCase = true)
 
 private val base64 = Base64.withPadding(Base64.PaddingOption.PRESENT_OPTIONAL)
 
@@ -63,8 +74,11 @@ private fun algorithm(value: String) = when (value.trim().uppercase()) {
 }
 
 // Bitwarden Android HTML-escapes the label before URI encoding. Decode one layer only.
-private fun String.unescapeLabel(): String = if ('&' !in this) this else
+private fun String.unescapeLabel(): String = if ('&' !in this) {
+    this
+} else {
     replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'").replace("&amp;", "&")
+}
 
 private fun parseLink(value: String, bitwarden: Boolean): OtpAuthUri.Parts {
     val uri = if (value.startsWith("otpauth://totp?", true)) value.replaceFirst("?", "/?") else value
@@ -74,7 +88,9 @@ private fun parseLink(value: String, bitwarden: Boolean): OtpAuthUri.Parts {
     // Authix and iOS use a literal colon delimiter; do not unescape their literal text twice.
     return if (plain == parts.parameters["issuer"] || uri.substringBefore('?').contains("%3A", ignoreCase = true)) {
         OtpAuthUri.Parts(plain, parts.parameters)
-    } else parts
+    } else {
+        parts
+    }
 }
 
 /** Owns decoded keys until handoff. Rejections retain no original field names or values. */
@@ -160,8 +176,11 @@ internal class FileRows(private val accounts: MutableList<Account>, private val 
         val columnPeriod = option("period")
         val digits = (params["digits"] ?: columnDigits ?: "6").toIntOrNull() ?: return reject(index, Reason.DIGITS)
         val period = (params["period"] ?: columnPeriod ?: "30").toIntOrNull() ?: return reject(index, Reason.PERIOD)
-        if (algo != null && algo != hash || columnDigits != null && columnDigits.toIntOrNull() != digits ||
-            columnPeriod != null && columnPeriod.toIntOrNull() != period) return reject(index, Reason.CONFLICT)
+        if ((algo != null && algo != hash) || (columnDigits != null && columnDigits.toIntOrNull() != digits) ||
+            (columnPeriod != null && columnPeriod.toIntOrNull() != period)
+        ) {
+            return reject(index, Reason.CONFLICT)
+        }
         val encoding = option("encoding")
         if (link != null && encoding != null && !encoding.equals("base32", true)) return reject(index, Reason.CONFLICT)
         val secret = decodeKey(key, encoding)

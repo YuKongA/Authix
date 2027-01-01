@@ -13,9 +13,9 @@ import top.yukonga.authix.transfer.TransferFailure
 import top.yukonga.authix.transfer.TransferFailure.Reason
 import top.yukonga.authix.vault.DeviceKey
 import top.yukonga.authix.vault.Protection
+import top.yukonga.authix.vault.VaultAccess
 import top.yukonga.authix.vault.VaultException
 import top.yukonga.authix.vault.VaultFile
-import top.yukonga.authix.vault.VaultAccess
 import top.yukonga.authix.vault.VaultStore
 import top.yukonga.authix.vault.useKey
 import kotlin.test.Test
@@ -73,7 +73,10 @@ class BackupTest {
                 header.copyOf().apply { this[15]++ },
             )
             for (bad in badHeaders) rejected(Reason.BACKUP_INVALID) { BackupV1.decode(frame(bad), password) }
-            val overCount = empty.copyOf().apply { this[6] = 16; this[7] = 1 }
+            val overCount = empty.copyOf().apply {
+                this[6] = 16
+                this[7] = 1
+            }
             val badPayload = frame(header, overCount)
             rejected(Reason.BACKUP_INVALID) { BackupV1.decode(badPayload, password) }
             // An invalid tag takes precedence over any error from the record parser.
